@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>RIPPLES: Clear-Sight Performance Engine</title>
+    <script src="./llm-compat.js"></script>
+    <style>
+        :root { 
+            --bg: #020302;
+            --text: #39ff14;
+            --dim: #1a401a;
+            --alert: #ff3333;
+            --gold: #ffcc00;
+            --cyan: #00eeff;
+            --border: #133013;
+            --header: #050a05;
+            --paper: #000000;
+            --shadow: rgba(0,0,0,1);
+            --ripple-opacity: 0.7;
+            --lattice-opacity: 0.5;
+            --serif: 'Georgia', 'Times New Roman', serif;
+            --sans: 'JetBrains Mono', 'Courier New', monospace;
+        }
+
+        [data-theme="paper"] {
+            --bg: #f5f2eb;
+            --text: #111111;
+            --dim: #c2bca8;
+            --alert: #b30000;
+            --gold: #8a6300;
+            --cyan: #006688;
+            --border: #dcd7c9;
+            --header: #eae6d8;
+            --paper: #ffffff;
+            --shadow: rgba(0,0,0,0.05);
+            --ripple-opacity: 0.3;
+            --lattice-opacity: 0.4;
+        }
+        
+        body, html { 
+            margin: 0; padding: 0; width: 100%; height: 100%; 
+            background: var(--bg); color: var(--text);
+            font-family: var(--sans);
+            overflow: hidden; touch-action: manipulation;
+            transition: background 0.4s ease, color 0.4s ease;
+        }
+
+        body::after {
+            content: " ";
+            display: block; position: fixed; top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%);
+            z-index: 999; background-size: 100% 2px; pointer-events: none;
+            box-shadow: inset 0 0 100px var(--shadow);
+            opacity: 0.7;
+        }
+        [data-theme="paper"]::after { display: none; }
+
+        /* HUD LAYOUT */
+        #app-container {
+            display: grid;
+            grid-template-rows: 50px 1.5fr 1fr 60px; 
+            width: 100%; height: 100vh;
+            gap: 1px; background: var(--border);
+        }
+
+        #top-bar {
+            background: var(--header); display: flex; align-items: center; justify-content: space-between;
+            padding: 0 25px; font-size: 11px; z-index: 20; letter-spacing: 1px; font-weight: bold;
+        }
+
+        #sim-area {
+            display: grid; grid-template-columns: 280px 1fr 300px; gap: 1px;
+            background: var(--border); overflow: hidden;
+        }
+
+        #narrative-area {
+            display: grid; grid-template-columns: 1fr 280px; gap: 1px;
+            overflow: hidden; background: var(--border);
+        }
+
+        #control-bar {
+            background: var(--header); display: flex; align-items: center; padding: 0 15px; gap: 15px; z-index: 20;
+        }
+
+        .panel { background: var(--paper); display: flex; flex-direction: column; overflow: hidden; position: relative; }
+        .panel-header {
+            background: var(--header); color: var(--text);
+            padding: 10px 15px; font-weight: bold; font-size: 9px;
+            text-transform: uppercase; letter-spacing: 3px;
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid var(--border);
+        }
+        .panel-content { padding: 15px; overflow-y: auto; flex-grow: 1; font-size: 12px; scrollbar-width: thin; scrollbar-color: var(--dim) transparent; }
+
+        /* SCROLLBARS */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--dim); border-radius: 3px; }
+
+        canvas { display: block; width: 100%; height: 100%; }
+
+        /* ENTITY ITEMS */
+        .entity-item { 
+            padding: 10px 15px; border: 1px solid transparent; cursor: pointer; transition: 0.2s; 
+            display: grid; grid-template-columns: 24px 1fr; gap: 12px; align-items: center; 
+            margin-bottom: 4px; background: rgba(128, 128, 128, 0.03); border-radius: 4px;
+        }
+        .entity-item:hover { background: rgba(128, 128, 128, 0.08); }
+        .entity-item.active { background: rgba(128, 128, 128, 0.12); border-left: 4px solid var(--text); border-color: var(--dim); }
+        
+        .ent-name { font-weight: bold; font-size: 11px; margin-bottom: 4px; }
+        .ent-desc { font-size: 8px; color: #888; text-transform: uppercase; letter-spacing: 1px; }
+        [data-theme="paper"] .ent-desc { color: #666; }
+
+        /* DIAGNOSTIC PANEL */
+        .telemetry-block { margin-bottom: 20px; }
+        .stat-row { display: flex; justify-content: space-between; align-items: center; font-size: 10px; margin-bottom: 8px; }
+        .stat-label { color: #888; letter-spacing: 1px; }
+        [data-theme="paper"] .stat-label { color: #666; }
+        
+        .bar-wrap { flex: 1; margin: 0 10px; height: 4px; background: rgba(128,128,128,0.2); border-radius: 2px; overflow: hidden; }
+        .bar-fill { height: 100%; transition: width 0.4s ease; }
+        .fill-act { background: var(--gold); }
+        .fill-stb { background: var(--cyan); }
+        
+        .intent-box { background: rgba(128,128,128,0.05); border: 1px solid var(--border); padding: 12px; border-radius: 4px; margin-bottom: 15px;}
+        .intent-title { font-size: 9px; font-weight: bold; margin-bottom: 6px; letter-spacing: 2px; color: var(--text); opacity: 0.7;}
+        .intent-list { margin: 0; padding-left: 15px; font-size: 10px; color: #aaa; line-height: 1.6; }
+        [data-theme="paper"] .intent-list { color: #444; }
+        
+        .intent-wants { border-left: 2px solid var(--gold); padding-left: 8px; margin-bottom: 10px; }
+        .intent-avoids { border-left: 2px solid var(--alert); padding-left: 8px; }
+
+        /* ANALYTICAL DOSSIER SCROLL - REIMAGINED FOR READABILITY */
+        #worldtext { background: var(--bg); overflow-y: auto; scroll-behavior: smooth; padding: 40px; display: flex; flex-direction: column; align-items: center; }
+        
+        .wt-dossier {
+            margin-bottom: 80px; background: var(--paper); border: 1px solid var(--border); 
+            box-shadow: 0 10px 40px var(--shadow); border-radius: 6px;
+            width: 100%; max-width: 900px;
+            opacity: 0; animation: dossierFade 0.4s ease-out forwards;
+        }
+        
+        .wt-dossier-header { 
+            background: rgba(128,128,128,0.05); padding: 15px 25px; display: flex; justify-content: space-between; align-items: center; 
+            border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 900; letter-spacing: 2px;
+        }
+
+        /* STAGGERED FADE PACING */
+        .seq-fade { opacity: 0; animation: fadeUp 0.6s ease-out forwards; }
+        .d1 { animation-delay: 0.2s; }
+        .d2 { animation-delay: 1.0s; }
+        .d3 { animation-delay: 1.8s; }
+
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .wt-section { padding: 25px 35px; border-bottom: 1px solid var(--border); }
+        .wt-section:last-child { border-bottom: none; }
+        
+        .wt-label { 
+            font-size: 10px; font-family: var(--sans); text-transform: uppercase; font-weight: bold; 
+            letter-spacing: 3px; display: block; margin-bottom: 12px; opacity: 0.8;
+        }
+        
+        /* DATA VS POETRY STYLING */
+        .text-catalyst { font-family: var(--sans); font-size: 14px; color: var(--text); line-height: 1.6; }
+        [data-theme="paper"] .text-catalyst { color: #222; font-weight: bold; }
+
+        .ripple-list { font-family: var(--sans); font-size: 13px; color: #aaa; padding-left: 20px; line-height: 1.8; margin: 0;}
+        [data-theme="paper"] .ripple-list { color: #555; }
+        .ripple-list li { margin-bottom: 8px; }
+        .ent-target { color: var(--cyan); font-weight: bold; }
+
+        .narrative-well { background: rgba(128,128,128,0.02); padding: 40px; border-radius: 0 0 6px 6px; }
+        .narrative-text { 
+            font-family: var(--serif); font-size: 22px; line-height: 1.9; color: #fff; 
+            text-align: justify; text-shadow: 0 0 1px rgba(255,255,255,0.2);
+        }
+        [data-theme="paper"] .narrative-text { color: #111; text-shadow: none; font-weight: 500;}
+
+        /* AUDIT INDEX */
+        .log-entry { 
+            padding: 12px 15px; border-bottom: 1px solid var(--border); font-size: 10px; color: var(--text); opacity: 0.6;
+            cursor: pointer; transition: 0.2s; border-left: 4px solid transparent; display: flex; flex-direction: column;
+        }
+        .log-entry:hover { opacity: 1; background: rgba(128, 128, 128, 0.05); border-left-color: var(--dim); }
+        .log-tick { font-weight: 900; font-size: 11px; margin-bottom: 4px; letter-spacing: 1px;}
+
+        /* VECTORS */
+        .vec-btn {
+            flex: 1; height: 40px; background: var(--header); border: 1px solid var(--border);
+            color: var(--text); font-family: inherit; font-weight: 900; cursor: pointer;
+            text-transform: uppercase; letter-spacing: 3px; font-size: 12px;
+            transition: 0.2s; border-radius: 4px;
+        }
+        .vec-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(0,0,0,0.3); }
+        .vec-btn:disabled { opacity: 0.15; cursor: not-allowed; }
+
+        .btn-top { background: transparent; color: #888; border: 1px solid var(--border); padding: 6px 12px; font-size: 9px; cursor: pointer; font-family: inherit; font-weight: bold; text-transform: uppercase; border-radius: 2px; transition: 0.2s;}
+        .btn-top:hover { color: var(--text); border-color: var(--text); }
+
+        #ai-link-panel {
+            position: fixed; top: 60px; right: 16px; width: min(440px, calc(100vw - 32px));
+            background: var(--paper); border: 1px solid var(--border); box-shadow: 0 12px 40px var(--shadow);
+            z-index: 50; border-radius: 4px; display: none; flex-direction: column; overflow: hidden;
+        }
+        #ai-link-panel.active { display: flex; }
+        .ai-link-head {
+            background: var(--header); border-bottom: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            padding: 10px 12px; font-size: 9px; font-weight: 900; letter-spacing: 2px; text-transform: uppercase;
+        }
+        .ai-link-grid {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+            padding: 12px;
+        }
+        .ai-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+        .ai-field.span-2 { grid-column: span 2; }
+        .ai-field label {
+            font-size: 8px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #888;
+        }
+        [data-theme="paper"] .ai-field label { color: #666; }
+        .ai-field input, .ai-field select {
+            width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+            border-radius: 3px; padding: 8px; font-family: inherit; font-size: 10px; box-sizing: border-box;
+        }
+        .ai-field input[type="password"] { letter-spacing: 0.5px; }
+        .ai-actions {
+            display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 12px;
+        }
+        .ai-btn {
+            background: transparent; color: var(--text); border: 1px solid var(--border); padding: 6px 8px;
+            font-size: 8px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; cursor: pointer;
+            border-radius: 3px;
+        }
+        .ai-btn:hover:not(:disabled) { border-color: var(--text); }
+        .ai-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        #ai-link-status {
+            margin: 0 12px 12px; border: 1px solid var(--border); border-radius: 3px;
+            padding: 8px; font-size: 9px; line-height: 1.35; color: var(--cyan); background: rgba(0, 238, 255, 0.03);
+            word-break: break-word;
+        }
+        #ai-link-status.err {
+            color: var(--alert);
+            border-color: rgba(255,51,51,0.3);
+            background: rgba(255,51,51,0.04);
+        }
+        #ai-link-status.ok {
+            color: var(--text);
+            border-color: rgba(57,255,20,0.3);
+            background: rgba(57,255,20,0.03);
+        }
+        #ai-link-status.busy {
+            color: var(--gold);
+            border-color: rgba(255,204,0,0.3);
+            background: rgba(255,204,0,0.03);
+        }
+
+        #init-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; 
+            z-index: 1000; display: flex; align-items: center; justify-content: center; flex-direction: column;
+        }
+        #btn-init {
+            background: transparent; color: #39ff14; border: 2px solid #39ff14; 
+            padding: 15px 40px; font-family: inherit; font-size: 18px; font-weight: bold; 
+            cursor: pointer; letter-spacing: 8px; transition: 0.3s; border-radius: 4px;
+        }
+        #btn-init:hover { background: #39ff14; color: #000; box-shadow: 0 0 50px rgba(57,255,20,0.4); }
+
+        @keyframes dossierFade { from { opacity: 0; transform: scale(0.98) translateY(20px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+
+        @media (max-width: 1000px) {
+            #app-container { grid-template-rows: auto auto auto 70px; overflow-y: auto; height: auto; }
+            #sim-area { grid-template-columns: 1fr; }
+            #sim-area .panel:first-child, #sim-area .panel:last-child { display: none; }
+            #sim-area .panel:nth-child(2) { height: 45vh; }
+            #narrative-area { grid-template-columns: 1fr; }
+            #worldtext { height: 60vh; padding: 15px; }
+            #audit-log { display: none; }
+            #control-bar { padding: 15px; }
+            #ai-link-panel { top: 10px; right: 10px; left: 10px; width: auto; }
+            .ai-link-grid { grid-template-columns: 1fr; }
+            .ai-field.span-2 { grid-column: span 1; }
+        }
+    </style>
+</head>
+<body data-theme="dark">
+
+<div id="init-overlay">
+    <div style="margin-bottom: 30px; text-align: center;">
+        <h2 style="font-size: 50px; letter-spacing: 15px; margin-bottom: 10px; color: #fff;">RIPPLES</h2>
+        <p style="color: var(--cyan); font-size: 12px; letter-spacing: 6px; text-transform: uppercase;">Clear-Sight Performance Engine // V.13</p>
+    </div>
+    <button id="btn-init">BOOT_ORCHESTRATOR</button>
+</div>
+
+<div id="app-container">
+    <div id="top-bar">
+        <div><span style="color:var(--dim)">ENVIRONMENT:</span> THE CUPBOARD</div>
+        <div style="display: flex; gap: 20px; align-items: center;">
+            <button class="btn-top" id="theme-toggle">PAPER_MODE</button>
+            <button class="btn-top" id="btn-ai-link">AI_LINK</button>
+            <div style="font-weight:900;">TICK_<span id="ui-tick" style="color:var(--gold)">0000</span></div>
+        </div>
+        <div style="display: flex; gap: 10px;">
+            <button id="btn-add-entity" class="btn-top" style="color:var(--gold); border-color:var(--gold)">(+) SPAWN</button>
+            <button id="btn-export" class="btn-top">EXTRACT_LOG</button>
+            <button id="btn-autoplay" class="btn-top">AUTOPLAY_OFF</button>
+        </div>
+    </div>
+
+    <div id="sim-area">
+        <div class="panel">
+            <div class="panel-header">Entity_Pool <span id="sys-pop">06/12</span></div>
+            <div class="panel-content" id="entity-list" style="padding: 10px;"></div>
+        </div>
+        
+        <div class="panel" id="grid-parent">
+            <div class="panel-header">Semantic_Lattice [ACTIVE]</div>
+            <div class="panel-content" style="padding:0; overflow:hidden; position:relative; background: var(--bg);" id="grid-container">
+                <canvas id="gridCanvas"></canvas>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-header">Diagnostic_Intent</div>
+            <div class="panel-content" id="entity-state">
+                <div style="color: #444; text-align: center; margin-top: 100px; font-size: 10px; letter-spacing: 2px;">AWAITING_LOCK...</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="narrative-area">
+        <div class="panel">
+            <div class="panel-header">Parsed_Causal_Record <span id="llm-status" style="color:var(--cyan); opacity: 0.8;">STANDBY</span></div>
+            <div class="panel-content" id="worldtext">
+                <div style="color: #444; margin-top: 40px; font-size: 11px; font-family: monospace; text-align: center;">
+                    [ ECOLOGY_ONLINE ]<br><br>
+                    ENTITIES ARE DRIVEN BY DESIRE AND AVERSION.<br>
+                    INJECT VECTOR TO OBSERVE ENTANGLEMENT.
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-header">Audit_Timeline</div>
+            <div class="panel-content" id="audit-log" style="padding:0;"></div>
+        </div>
+    </div>
+
+    <div id="control-bar">
+        <div id="vector-controls" style="display: flex; flex: 1; gap: 10px;">
+            <button class="vec-btn" id="btn-goal" disabled style="color:var(--gold); border-color:var(--gold);">GOAL <span>[PURSUE WANTS]</span></button>
+            <button class="vec-btn" id="btn-obstacle" disabled style="color:var(--alert); border-color:var(--alert);">OBSTACLE <span>[HIT AVOIDS]</span></button>
+            <button class="vec-btn" id="btn-shift" disabled style="color:var(--cyan); border-color:var(--cyan);">SHIFT <span>[INVERT]</span></button>
+        </div>
+        <div id="sys-telemetry" style="display: flex; gap: 15px; font-size: 9px; color: var(--dim); padding-right: 10px; font-weight:bold;">
+            <div>STB: <span id="sys-stb" style="color:var(--text)">100%</span></div>
+            <div>BONDS: <span id="sys-rel" style="color:var(--text)">0</span></div>
+        </div>
+    </div>
+</div>
+
+<div id="ai-link-panel" aria-hidden="true">
+    <div class="ai-link-head">
+        <span>AI_LINK_CONFIG</span>
+        <button id="btn-ai-close" class="btn-top" type="button">CLOSE</button>
+    </div>
+    <div class="ai-link-grid">
+        <div class="ai-field">
+            <label for="ai-provider">Provider</label>
+            <select id="ai-provider">
+                <option value="openai">openai</option>
+                <option value="gemini">gemini</option>
+                <option value="auto">auto</option>
+                <option value="local">local</option>
+            </select>
+        </div>
+        <div class="ai-field">
+            <label for="ai-timeout">Timeout ms</label>
+            <input id="ai-timeout" type="number" min="1000" max="120000" step="1000" placeholder="30000">
+        </div>
+        <div class="ai-field span-2">
+            <label for="ai-openai-key">OpenAI API Key</label>
+            <input id="ai-openai-key" type="password" placeholder="sk-...">
+        </div>
+        <div class="ai-field">
+            <label for="ai-openai-model">OpenAI Model</label>
+            <input id="ai-openai-model" type="text" placeholder="gpt-4o-mini">
+        </div>
+        <div class="ai-field">
+            <label for="ai-openai-base">OpenAI Base URL</label>
+            <input id="ai-openai-base" type="text" placeholder="https://api.openai.com/v1">
+        </div>
+        <div class="ai-field span-2">
+            <label for="ai-gemini-key">Gemini API Key (optional)</label>
+            <input id="ai-gemini-key" type="password" placeholder="AIza...">
+        </div>
+        <div class="ai-field">
+            <label for="ai-gemini-model">Gemini Model</label>
+            <input id="ai-gemini-model" type="text" placeholder="gemini-2.5-flash">
+        </div>
+        <div class="ai-field">
+            <label for="ai-gemini-base">Gemini Base URL</label>
+            <input id="ai-gemini-base" type="text" placeholder="https://generativelanguage.googleapis.com/v1beta">
+        </div>
+        <div class="ai-field">
+            <label for="ai-local-backend">Local Backend</label>
+            <select id="ai-local-backend">
+                <option value="ollama">ollama</option>
+                <option value="openai_compat">openai_compat</option>
+                <option value="auto">auto</option>
+            </select>
+        </div>
+        <div class="ai-field">
+            <label for="ai-local-model">Local Model</label>
+            <input id="ai-local-model" type="text" placeholder="llama3">
+        </div>
+        <div class="ai-field span-2">
+            <label for="ai-local-base">Local Base URL</label>
+            <input id="ai-local-base" type="text" placeholder="http://localhost:11434">
+        </div>
+    </div>
+    <div class="ai-actions">
+        <button id="btn-ai-save" class="ai-btn" type="button">Save</button>
+        <button id="btn-ai-test-openai" class="ai-btn" type="button">Test OpenAI</button>
+        <button id="btn-ai-test-gemini" class="ai-btn" type="button">Test Gemini</button>
+        <button id="btn-ai-test-local" class="ai-btn" type="button">Test Local</button>
+    </div>
+    <div id="ai-link-status">AI_LINK standby. Enter keys/endpoints, save, then test.</div>
+</div>
+
+<script>
+const RIPPLES_SYSTEM_PROMPT = `<POML_Ripple_Orchestration>
+    <System_Role>
+        You are the Causal Narrator. You translate dry physics data into a highly readable, dramatic 3-act performance.
+        Scenario: THE CUPBOARD (Cedar, Porcelain, Sugar, Wine).
+        Crucial: Entities are NOT random. They act based on their explicitly provided 'wants' and 'avoids'.
+    </System_Role>
+
+    <Output_Format>
+        You MUST use exactly these 3 markdown headers. Keep the prose sharp, evocative, and incredibly readable. DO NOT USE ANY OTHER HEADERS OR TEXT.
+        
+        ### [ THE CATALYST ]
+        (1-2 sharp sentences. What physical action did the entity take based on the VECTOR and its WANTS/AVOIDS? Describe the physical environment.)
+        
+        ### [ THE RIPPLE ]
+        (A clean, bulleted list analyzing how this energy physically hits the 'resonant_bonds'. Format: "- **[Entity_Name]**: [Brief description of impact]")
+        
+        ### [ THE ECHO ]
+        (3-5 sentences. The poetic, first-person subjective experience of the original entity. How does it feel the success of its goal, the pain of the obstacle, or the weirdness of the shift? Ground it deeply in the textures of the cupboard.)
+    </Output_Format>
+</POML_Ripple_Orchestration>`;
+
+const AILink = {
+    defaults: {
+        provider: 'openai',
+        timeout_ms: 30000
+    },
+    els: {},
+    init() {
+        this.els = {
+            panel: document.getElementById('ai-link-panel'),
+            btnOpen: document.getElementById('btn-ai-link'),
+            btnClose: document.getElementById('btn-ai-close'),
+            status: document.getElementById('ai-link-status'),
+            provider: document.getElementById('ai-provider'),
+            timeout: document.getElementById('ai-timeout'),
+            openaiKey: document.getElementById('ai-openai-key'),
+            openaiModel: document.getElementById('ai-openai-model'),
+            openaiBase: document.getElementById('ai-openai-base'),
+            geminiKey: document.getElementById('ai-gemini-key'),
+            geminiModel: document.getElementById('ai-gemini-model'),
+            geminiBase: document.getElementById('ai-gemini-base'),
+            localBackend: document.getElementById('ai-local-backend'),
+            localModel: document.getElementById('ai-local-model'),
+            localBase: document.getElementById('ai-local-base'),
+            btnSave: document.getElementById('btn-ai-save'),
+            btnTestOpenAI: document.getElementById('btn-ai-test-openai'),
+            btnTestGemini: document.getElementById('btn-ai-test-gemini'),
+            btnTestLocal: document.getElementById('btn-ai-test-local')
+        };
+
+        if (this.els.btnOpen) this.els.btnOpen.onclick = () => this.togglePanel();
+        if (this.els.btnClose) this.els.btnClose.onclick = () => this.togglePanel(false);
+        if (this.els.btnSave) this.els.btnSave.onclick = () => this.runButton(this.els.btnSave, 'SAVING...', () => this.save());
+        if (this.els.btnTestOpenAI) this.els.btnTestOpenAI.onclick = () => this.runButton(this.els.btnTestOpenAI, 'TESTING...', () => this.testOpenAI());
+        if (this.els.btnTestGemini) this.els.btnTestGemini.onclick = () => this.runButton(this.els.btnTestGemini, 'TESTING...', () => this.testGemini());
+        if (this.els.btnTestLocal) this.els.btnTestLocal.onclick = () => this.runButton(this.els.btnTestLocal, 'TESTING...', () => this.testLocal());
+
+        [
+            this.els.provider, this.els.timeout, this.els.openaiKey, this.els.openaiModel, this.els.openaiBase,
+            this.els.geminiKey, this.els.geminiModel, this.els.geminiBase,
+            this.els.localBackend, this.els.localModel, this.els.localBase
+        ].forEach((el) => {
+            if (!el) return;
+            el.addEventListener('input', () => this.setStatus('Draft config changed. Save to persist across pages.', ''));
+            el.addEventListener('change', () => this.setStatus('Draft config changed. Save to persist across pages.', ''));
+        });
+
+        this.hydrate();
+    },
+    adapter() {
+        return window.RIPPLES_LLM || null;
+    },
+    togglePanel(force) {
+        if (!this.els.panel) return;
+        const open = typeof force === 'boolean' ? force : !this.els.panel.classList.contains('active');
+        this.els.panel.classList.toggle('active', open);
+        this.els.panel.setAttribute('aria-hidden', open ? 'false' : 'true');
+    },
+    setStatus(msg, tone) {
+        if (!this.els.status) return;
+        this.els.status.textContent = msg;
+        this.els.status.className = '';
+        this.els.status.className = 'ai-link-status-base';
+        this.els.status.id = 'ai-link-status';
+        if (tone) this.els.status.classList.add(tone);
+    },
+    draft() {
+        const t = Number(this.els.timeout && this.els.timeout.value);
+        return {
+            provider: (this.els.provider && this.els.provider.value) || this.defaults.provider,
+            timeout_ms: Number.isFinite(t) && t > 0 ? Math.round(t) : this.defaults.timeout_ms,
+            openai_api_key: (this.els.openaiKey && this.els.openaiKey.value || '').trim(),
+            openai_model: (this.els.openaiModel && this.els.openaiModel.value || '').trim(),
+            openai_base_url: (this.els.openaiBase && this.els.openaiBase.value || '').trim(),
+            gemini_api_key: (this.els.geminiKey && this.els.geminiKey.value || '').trim(),
+            gemini_model: (this.els.geminiModel && this.els.geminiModel.value || '').trim(),
+            gemini_base_url: (this.els.geminiBase && this.els.geminiBase.value || '').trim(),
+            local_backend: (this.els.localBackend && this.els.localBackend.value || '').trim(),
+            local_model: (this.els.localModel && this.els.localModel.value || '').trim(),
+            local_base_url: (this.els.localBase && this.els.localBase.value || '').trim()
+        };
+    },
+    apply(cfg) {
+        const c = Object.assign({}, this.defaults, cfg || {});
+        if (this.els.provider) this.els.provider.value = c.provider || 'openai';
+        if (this.els.timeout) this.els.timeout.value = String(c.timeout_ms || 30000);
+        if (this.els.openaiKey) this.els.openaiKey.value = c.openai_api_key || '';
+        if (this.els.openaiModel) this.els.openaiModel.value = c.openai_model || 'gpt-4o-mini';
+        if (this.els.openaiBase) this.els.openaiBase.value = c.openai_base_url || 'https://api.openai.com/v1';
+        if (this.els.geminiKey) this.els.geminiKey.value = c.gemini_api_key || window.GEMINI_API_KEY || '';
+        if (this.els.geminiModel) this.els.geminiModel.value = c.gemini_model || 'gemini-2.5-flash';
+        if (this.els.geminiBase) this.els.geminiBase.value = c.gemini_base_url || 'https://generativelanguage.googleapis.com/v1beta';
+        if (this.els.localBackend) this.els.localBackend.value = c.local_backend || 'ollama';
+        if (this.els.localModel) this.els.localModel.value = c.local_model || 'llama3';
+        if (this.els.localBase) this.els.localBase.value = c.local_base_url || 'http://localhost:11434';
+    },
+    async hydrate() {
+        if (!this.adapter()) {
+            this.apply({});
+            this.setStatus('llm-compat.js missing. AI_LINK cannot route to OpenAI/Gemini/local.', 'err');
+            return;
+        }
+        try {
+            const cfg = await this.adapter().loadConfig();
+            this.apply(cfg);
+            this.setStatus('AI_LINK ready. Provider can be OpenAI, Gemini, auto, or local.', 'ok');
+        } catch (e) {
+            this.apply({});
+            this.setStatus('Config load failed. Manual values still work for this session.', 'err');
+        }
+    },
+    async save() {
+        const llm = this.adapter();
+        if (!llm || typeof llm.setConfigOverride !== 'function') throw new Error('llm-compat override API unavailable');
+        const saved = llm.setConfigOverride(this.draft(), { replace: false, clearEmpty: true });
+        this.setStatus('Saved shared LLM config override (used by world-engine/orca/moss/ort).', 'ok');
+        return saved;
+    },
+    llmOpts(extra) {
+        const d = this.draft();
+        return Object.assign({
+            provider: d.provider || 'openai',
+            timeout_ms: d.timeout_ms || 30000,
+            openai_api_key: d.openai_api_key || undefined,
+            openai_model: d.openai_model || undefined,
+            openai_base_url: d.openai_base_url || undefined,
+            gemini_api_key: d.gemini_api_key || undefined,
+            gemini_model: d.gemini_model || undefined,
+            gemini_base_url: d.gemini_base_url || undefined,
+            local_backend: d.local_backend || undefined,
+            local_model: d.local_model || undefined,
+            local_base_url: d.local_base_url || undefined
+        }, extra || {});
+    },
+    async testOpenAI() {
+        const llm = this.adapter();
+        if (!llm || typeof llm.testOpenAIKey !== 'function') throw new Error('OpenAI test unavailable');
+        this.setStatus('Testing OpenAI key...', 'busy');
+        const res = await llm.testOpenAIKey(this.llmOpts());
+        this.setStatus(`OpenAI OK :: ${res.count} models @ ${res.base}`, 'ok');
+        return res;
+    },
+    async testGemini() {
+        const llm = this.adapter();
+        if (!llm || typeof llm.testGeminiKey !== 'function') throw new Error('Gemini test unavailable');
+        this.setStatus('Testing Gemini key...', 'busy');
+        const res = await llm.testGeminiKey(this.llmOpts());
+        this.setStatus(`Gemini OK :: ${res.count} models @ ${res.base}`, 'ok');
+        return res;
+    },
+    async testLocal() {
+        const llm = this.adapter();
+        if (!llm || typeof llm.testLocalEndpoint !== 'function') throw new Error('Local test unavailable');
+        this.setStatus('Testing local endpoint...', 'busy');
+        const res = await llm.testLocalEndpoint(this.llmOpts());
+        this.setStatus(`Local OK :: ${String(res.backend || 'local').toUpperCase()} @ ${res.base}`, 'ok');
+        return res;
+    },
+    async runButton(btn, text, fn) {
+        if (btn) { btn.disabled = true; btn.dataset.prev = btn.textContent; btn.textContent = text; }
+        try {
+            return await fn();
+        } catch (e) {
+            this.setStatus(e && e.message ? e.message : String(e), 'err');
+            throw e;
+        } finally {
+            if (btn) { btn.disabled = false; if (btn.dataset.prev) btn.textContent = btn.dataset.prev; delete btn.dataset.prev; }
+        }
+    },
+    async callNarrator(payload) {
+        const llm = this.adapter();
+        if (!llm || typeof llm.chatTextResponse !== 'function') {
+            this.setStatus('llm-compat.js missing. Cannot call AI provider.', 'err');
+            return { text: "### ERROR\nUplink failure: missing llm-compat.js.", provider: 'none' };
+        }
+        const opts = this.llmOpts({
+            system: RIPPLES_SYSTEM_PROMPT,
+            prompt: JSON.stringify(payload, null, 2),
+            temperature: 0.7
+        });
+        const resp = await llm.chatTextResponse(opts);
+        const route = [resp.provider, resp.backend && resp.backend !== resp.provider ? resp.backend : '', resp.model || ''].filter(Boolean).join('/');
+        window.__WORLD_ENGINE_LLM_ROUTE = route;
+        this.setStatus('Narrator route :: ' + route, 'ok');
+        return { text: resp.text || 'NO_DATA', provider: resp.provider || 'unknown', model: resp.model || '' };
+    }
+};
+
+// Legacy name retained to avoid changing call sites everywhere.
+async function callGeminiAPI(payload) {
+    try {
+        const out = await AILink.callNarrator(payload);
+        return out.text || "NO_DATA";
+    } catch(e) {
+        AILink.setStatus((e && e.message) ? e.message : 'Uplink failure', 'err');
+        return "### ERROR\nUplink failure.";
+    }
+}
+
+function parseLLM(rawText, tickId, sourceLabel, vectorColor) {
+    const parts = rawText.split('###').filter(p => p.trim() !== '');
+    let html = `<div class="wt-dossier-header"><span class="wt-meta-label" style="color:${vectorColor}">[ ${sourceLabel} ]</span> <span style="color:var(--dim)">TICK_${tickId}</span></div>`;
+    
+    parts.forEach(part => {
+        const lines = part.trim().split('\n');
+        const title = lines[0].trim().replace(/\[|\]/g, '').trim(); 
+        let content = lines.slice(1).join('\n').trim(); 
+        
+        // Bold parsing for the bullets
+        content = content.replace(/\*\*(.*?)\*\*/g, '<span class="ent-target">$1</span>');
+
+        if(title.includes("CATALYST")) {
+            html += `<div class="wt-section seq-fade d1"><span class="wt-label" style="color:${vectorColor}">THE CATALYST</span><div class="text-catalyst">${content}</div></div>`;
+        } 
+        else if(title.includes("RIPPLE")) {
+            let listHtml = '<ul class="ripple-list">';
+            content.split('\n').filter(l => l.trim().startsWith('-')).forEach(li => {
+                listHtml += `<li>${li.replace(/^-/, '').trim()}</li>`;
+            });
+            listHtml += '</ul>';
+            if(listHtml === '<ul class="ripple-list"></ul>') listHtml = `<div class="text-catalyst" style="color:#666">No immediate bonds affected.</div>`;
+            html += `<div class="wt-section seq-fade d2"><span class="wt-label" style="color:var(--cyan)">THE RIPPLE</span>${listHtml}</div>`;
+        }
+        else if(title.includes("ECHO")) {
+            html += `<div class="narrative-well seq-fade d3"><span class="wt-label" style="color:var(--text)">THE ECHO</span><div class="narrative-text">${content.replace(/\n/g, '<br><br>')}</div></div>`;
+        }
+    });
+    return html;
+}
+
+const AudioEngine = {
+    ctx: null, init() { if(this.ctx) return; this.ctx = new (window.AudioContext || window.webkitAudioContext)(); },
+    play(f, t, d, v) {
+        if(!this.ctx) return;
+        const o = this.ctx.createOscillator(); const g = this.ctx.createGain();
+        o.type = t; o.frequency.value = f; g.gain.setValueAtTime(v, this.ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + d);
+        o.connect(g); g.connect(this.ctx.destination); o.start(); o.stop(this.ctx.currentTime + d);
+    }
+};
+
+const Ecology = {
+    id: "cupboard", grid: { cols: 12, rows: 9 },
+    entities: {
+        "ant": { name: "Formicidae_Scout", pos: {x:3, y:3}, icon: "🐜", state: {activity:0.8, stability:0.4}, desc: "Biological Processor", wants: ["Sugar gradients", "Pheromone networks"], avoids: ["Vibration", "Open light"] },
+        "glass": { name: "Wine_Ghost", pos: {x:5, y:6}, icon: "🥛", state: {activity:0, stability:0.9}, desc: "Resonant Vessel", wants: ["Fluid memory", "Refraction"], avoids: ["Shattering frequencies", "Absolute dark"] },
+        "plates": { name: "Ceramic_Stack", pos: {x:9, y:7}, icon: "🍽️", state: {activity:0, stability:0.8}, desc: "Inert Mass", wants: ["Thermal equilibrium", "Weight"], avoids: ["Friction", "Displacement"] },
+        "mote": { name: "Dust_Cloud", pos: {x:10, y:2}, icon: "✧", state: {activity:0.4, stability:0.1}, desc: "Suspended Particulate", wants: ["Thermal updrafts", "Static cling"], avoids: ["Downdrafts", "Moisture"] },
+        "light": { name: "Cedar_Sunbeam", pos: {x:7, y:4}, icon: "☀️", state: {activity:0.8, stability:0.5}, desc: "Photon Intrusion", wants: ["Illumination", "Heat transfer"], avoids: ["Obstruction", "Nightfall"] },
+        "shadow": { name: "Corner_Umbra", pos: {x:2, y:8}, icon: "⬛", state: {activity:0.0, stability:0.9}, desc: "Absence Field", wants: ["Expansion", "Cold settling"], avoids: ["Direct photons", "Motion"] }
+    }
+};
+
+const State = { 
+    tick: 0, selectedId: null, isAutoplay: false, isGenerating: false, 
+    history: [], ripples: [], shockwaves: [], bonds: [], activeVectorData: null
+};
+
+function getDist(a, b) { return Math.hypot(a.x-b.x, a.y-b.y); }
+function getVectorColor(v) { return v==='GOAL'?'var(--gold)':v==='OBSTACLE'?'var(--alert)':'var(--cyan)'; }
+
+function calcResonance(e1, e2) {
+    let sDist = Math.max(0, 1 - (Math.hypot(e1.pos.x - e2.pos.x, e1.pos.y - e2.pos.y) / 10));
+    let stDist = Math.max(0, 1 - ((Math.abs(e1.state.activity - e2.state.activity) + Math.abs(e1.state.stability - e2.state.stability)) / 1.5));
+    return (sDist * 0.7) + (stDist * 0.3);
+}
+
+function updateBonds() {
+    State.bonds = [];
+    const keys = Object.keys(Ecology.entities);
+    for(let i=0; i<keys.length; i++) {
+        for(let j=i+1; j<keys.length; j++) {
+            let res = calcResonance(Ecology.entities[keys[i]], Ecology.entities[keys[j]]);
+            if(res > 0.3) State.bonds.push({ a: keys[i], b: keys[j], resonance: res });
+        }
+    }
+}
+
+async function applyVector(vec, sourceLabel = "OPERATOR") {
+    if(!State.selectedId || State.isGenerating || !Ecology.entities[State.selectedId]) return;
+    State.isGenerating = true; State.tick++;
+    let currentTick = State.tick;
+    let sourceId = State.selectedId;
+    let source = Ecology.entities[sourceId];
+    let oldS = {...source.state};
+    let vColor = getVectorColor(vec);
+    
+    State.activeVectorData = { sourceId: sourceId, color: vColor, born: performance.now() };
+
+    // Physics Update
+    const deltas = { activity: vec==='GOAL'?0.3:vec==='OBSTACLE'?-0.3:0.4, stability: vec==='GOAL'?-0.1:vec==='OBSTACLE'?0.3:-0.4 };
+    for(let k in source.state) { source.state[k] = Math.max(0, Math.min(1, source.state[k] + deltas[k])); deltas[k] = parseFloat((source.state[k] - oldS[k]).toFixed(2)); }
+    
+    let dx = vec==='GOAL'?(Math.random()>0.5?1:-1):vec==='SHIFT'?(Math.floor(Math.random()*3)-1):0;
+    let dy = vec==='GOAL'?(Math.random()>0.5?1:-1):vec==='SHIFT'?(Math.floor(Math.random()*3)-1):0;
+    source.pos.x = Math.max(0, Math.min(Ecology.grid.cols-1, source.pos.x + dx));
+    source.pos.y = Math.max(0, Math.min(Ecology.grid.rows-1, source.pos.y + dy));
+
+    AudioEngine.play(vec==='GOAL'?440:220, 'sine', 1.0, 0.05);
+    State.ripples.push({x: source.pos.x, y: source.pos.y, born: performance.now(), color: vColor});
+    State.shockwaves.push({x: source.pos.x, y: source.pos.y, born: performance.now(), radius: 0});
+    
+    updateBonds(); updateUI();
+    document.getElementById('llm-status').innerText = "GENERATING_PERFORMANCE...";
+
+    let impacts = [];
+    State.bonds.forEach(b => {
+        if(b.a === sourceId) impacts.push({ target: Ecology.entities[b.b].name, resonance: b.resonance.toFixed(2) });
+        if(b.b === sourceId) impacts.push({ target: Ecology.entities[b.a].name, resonance: b.resonance.toFixed(2) });
+    });
+
+    const llmPayload = { 
+        vector: vec, tick: currentTick, 
+        selected_entity: {name: source.name, wants: source.wants, avoids: source.avoids, pos: `[${source.pos.x}, ${source.pos.y}]`}, 
+        source_delta: deltas, resonant_bonds: impacts
+    };
+    
+    const raw = await callGeminiAPI(llmPayload);
+    State.history.push({tick: currentTick, source: source.name, vector: vec, text: raw});
+    
+    const dossier = document.createElement('div');
+    dossier.className = "wt-dossier"; dossier.id = `dossier-${currentTick}`;
+    dossier.innerHTML = parseLLM(raw, currentTick, `${source.name.toUpperCase()} > ${vec}`, vColor);
+    document.getElementById('worldtext').prepend(dossier);
+
+    logAudit(currentTick, source.name, vec, vColor);
+    document.getElementById('llm-status').innerText = window.__WORLD_ENGINE_LLM_ROUTE ? ("ONLINE // " + window.__WORLD_ENGINE_LLM_ROUTE.toUpperCase()) : "ONLINE";
+    State.isGenerating = false; 
+    setTimeout(() => { State.activeVectorData = null; drawGrid(); }, 2500); 
+    updateUI();
+}
+
+function destroyEntity(id) {
+    if(State.isGenerating) return;
+    delete Ecology.entities[id];
+    if(State.selectedId === id) State.selectedId = null;
+    AudioEngine.play(100, 'sawtooth', 0.5, 0.1);
+    updateBonds(); updateUI();
+}
+
+function getStateDescriptor(val, type) {
+    if(type === 'act') {
+        if(val > 0.8) return "Frantic"; if(val > 0.5) return "Active"; if(val > 0.2) return "Sluggish"; return "Dormant";
+    } else {
+        if(val > 0.8) return "Rigid"; if(val > 0.5) return "Stable"; if(val > 0.2) return "Brittle"; return "Dissolving";
+    }
+}
+
+function updateUI() {
+    document.getElementById('ui-tick').innerText = State.tick.toString().padStart(4, '0');
+    let pop = Object.keys(Ecology.entities).length;
+    document.getElementById('sys-pop').innerText = `${pop}/12`;
+    document.getElementById('sys-rel').innerText = State.bonds.length.toString().padStart(2, '0');
+    
+    const list = document.getElementById('entity-list'); list.innerHTML = '';
+    Object.keys(Ecology.entities).forEach(k => {
+        let e = Ecology.entities[k]; let item = document.createElement('div');
+        item.className = `entity-item ${State.selectedId===k?'active':''}`;
+        item.innerHTML = `
+            <div style="font-size:20px;">${e.icon}</div>
+            <div>
+                <div class="ent-name" style="color:${State.selectedId===k?'var(--text)':'inherit'}">${e.name}</div>
+                <div class="ent-desc">${e.desc}</div>
+            </div>`;
+        item.onclick = () => selectEntity(k); list.appendChild(item);
+    });
+
+    const est = document.getElementById('entity-state');
+    if(est) {
+        if(State.selectedId && Ecology.entities[State.selectedId]) {
+            let e = Ecology.entities[State.selectedId]; 
+            document.querySelectorAll('.vec-btn').forEach(b => b.disabled = State.isGenerating);
+            
+            let wList = e.wants.map(w => `<div>+ ${w}</div>`).join('');
+            let aList = e.avoids.map(a => `<div>- ${a}</div>`).join('');
+
+            est.innerHTML = `
+                <div class="intent-box">
+                    <div class="intent-title">DRIVING IMPULSES</div>
+                    <div class="intent-wants intent-list">${wList}</div>
+                    <div class="intent-avoids intent-list">${aList}</div>
+                </div>
+
+                <div class="telemetry-block">
+                    <div class="stat-row">
+                        <span class="stat-label">ACTIVITY</span>
+                        <div class="bar-wrap"><div class="bar-fill fill-act" style="width:${e.state.activity*100}%"></div></div>
+                        <span class="stat-val">${getStateDescriptor(e.state.activity, 'act')}</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-label">STABILITY</span>
+                        <div class="bar-wrap"><div class="bar-fill fill-stb" style="width:${e.state.stability*100}%"></div></div>
+                        <span class="stat-val">${getStateDescriptor(e.state.stability, 'stb')}</span>
+                    </div>
+                </div>
+                
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:15px;">
+                    <div style="font-size:10px; color:var(--dim); font-family: monospace;">COORD: [${e.pos.x}, ${e.pos.y}]</div>
+                    <button style="background:transparent; border:1px solid var(--alert); color:var(--alert); font-size:8px; padding:4px 8px; cursor:pointer; border-radius:2px;" onclick="destroyEntity('${State.selectedId}')">PURGE</button>
+                </div>
+            `;
+        } else {
+            document.querySelectorAll('.vec-btn').forEach(b => b.disabled = true);
+            est.innerHTML = '<div style="color:var(--dim); text-align:center; margin-top:50px; opacity:0.5;">SELECT_ENTITY_TO_VIEW_INTENT</div>';
+        }
+    }
+    drawGrid();
+}
+
+function selectEntity(id) { if(State.isGenerating) return; State.selectedId = id; updateUI(); }
+
+function logAudit(t, n, v, color) {
+    const el = document.getElementById('audit-log'); const item = document.createElement('div');
+    item.className = 'log-entry'; item.innerHTML = `<span class="log-tick" style="color:${color}">T_${t} <span style="font-weight:normal; margin-left:5px;">${v}</span></span>${n}`;
+    item.onclick = () => { document.getElementById(`dossier-${t}`).scrollIntoView({behavior:'smooth', block: 'start'}); };
+    el.prepend(item);
+}
+
+const canvas = document.getElementById('gridCanvas'); const ctx = canvas.getContext('2d');
+function drawGrid() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    const cols = Ecology.grid.cols, rows = Ecology.grid.rows;
+    const cw = canvas.width/cols, ch = canvas.height/rows;
+    const now = performance.now();
+
+    // Shockwaves
+    State.shockwaves.forEach((sw, i) => {
+        const p = (now - sw.born)/1000;
+        if(p < 1) { sw.radius = p * canvas.width; } else State.shockwaves.splice(i,1);
+    });
+
+    // Crisp World Grid
+    ctx.strokeStyle = varColor('--dim'); ctx.lineWidth = 1; ctx.globalAlpha = 0.2;
+    for(let i=0; i<=cols; i++) { 
+        for(let j=0; j<=rows; j++) {
+            let dx = i*cw, dy = j*ch;
+            State.shockwaves.forEach(sw => {
+                let dist = Math.hypot(dx - (sw.x*cw+cw/2), dy - (sw.y*ch+ch/2));
+                if(Math.abs(dist - sw.radius) < 50) {
+                    let pull = 10 * Math.sin((dist - sw.radius)/10);
+                    dx += pull; dy += pull;
+                }
+            });
+            ctx.beginPath(); ctx.moveTo(dx-3, dy); ctx.lineTo(dx+3, dy); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(dx, dy-3); ctx.lineTo(dx, dy+3); ctx.stroke();
+        }
+    }
+    ctx.globalAlpha = 1.0;
+
+    // Semantic Lattice
+    State.bonds.forEach(b => {
+        let e1 = Ecology.entities[b.a], e2 = Ecology.entities[b.b];
+        if(!e1 || !e2) return;
+        
+        ctx.beginPath(); 
+        let isActiveRoute = State.activeVectorData && (b.a === State.activeVectorData.sourceId || b.b === State.activeVectorData.sourceId);
+        
+        if(isActiveRoute) {
+            ctx.strokeStyle = State.activeVectorData.color; 
+            ctx.lineWidth = 1 + (b.resonance * 3);
+            ctx.globalAlpha = 0.9;
+        } else {
+            ctx.strokeStyle = varColor('--border'); 
+            ctx.lineWidth = 1 + (b.resonance * 2);
+            ctx.globalAlpha = varColor('--lattice-opacity');
+        }
+        
+        ctx.moveTo(e1.pos.x*cw + cw/2, e1.pos.y*ch + ch/2); ctx.lineTo(e2.pos.x*cw + cw/2, e2.pos.y*ch + ch/2);
+        ctx.stroke();
+    });
+    ctx.globalAlpha = 1.0;
+
+    // Ripples
+    State.ripples.forEach((r, i) => {
+        const p = (now - r.born)/1000;
+        if(p<1) {
+            ctx.beginPath(); ctx.arc(r.x*cw + cw/2, r.y*ch + ch/2, p*cw*4, 0, Math.PI*2);
+            ctx.strokeStyle = r.color; ctx.globalAlpha = varColor('--ripple-opacity') * (1-p); ctx.lineWidth = 2; ctx.stroke();
+        } else State.ripples.splice(i,1);
+    });
+    ctx.globalAlpha = 1.0;
+
+    for(let k in Ecology.entities) {
+        let e = Ecology.entities[k]; let cx = e.pos.x*cw + cw/2, cy = e.pos.y*ch + ch/2;
+        let isSel = (State.selectedId===k);
+        let baseR = cw*0.25;
+
+        // Orbital Rings
+        ctx.beginPath(); ctx.arc(cx, cy, baseR + 2, -Math.PI/2, -Math.PI/2 + (Math.PI*2 * e.state.stability));
+        ctx.strokeStyle = isSel ? varColor('--cyan') : varColor('--dim'); ctx.lineWidth = 2; ctx.stroke();
+        
+        ctx.beginPath(); ctx.arc(cx, cy, baseR + 6, -Math.PI/2, -Math.PI/2 + (Math.PI*2 * e.state.activity));
+        ctx.strokeStyle = isSel ? varColor('--gold') : 'rgba(26,77,26,0.3)'; ctx.lineWidth = 1; ctx.stroke();
+
+        if(isSel) {
+            ctx.shadowBlur = 10; ctx.shadowColor = varColor('--text'); 
+            ctx.beginPath(); ctx.arc(cx, cy, baseR, 0, Math.PI*2);
+            ctx.fillStyle = varColor('--text'); ctx.fill(); ctx.shadowBlur = 0;
+            ctx.fillStyle = varColor('--bg');
+        } else {
+            ctx.beginPath(); ctx.arc(cx, cy, baseR, 0, Math.PI*2);
+            ctx.fillStyle = varColor('--bg'); ctx.fill(); ctx.strokeStyle = varColor('--dim'); ctx.lineWidth = 1; ctx.stroke();
+            ctx.fillStyle = varColor('--text');
+        }
+
+        ctx.font = `${cw*0.35}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(e.icon, cx, cy);
+    }
+}
+
+function varColor(v) { return getComputedStyle(document.body).getPropertyValue(v).trim(); }
+AILink.init();
+document.getElementById('btn-init').onclick = () => { AudioEngine.init(); document.getElementById('init-overlay').style.display='none'; resizeCanvas(); updateBonds(); updateUI(); };
+document.getElementById('theme-toggle').onclick = (e) => {
+    const isDark = document.body.getAttribute('data-theme') === 'dark';
+    document.body.setAttribute('data-theme', isDark ? 'paper' : 'dark');
+    e.target.innerText = isDark ? 'DARK_MODE' : 'PAPER_MODE';
+    drawGrid();
+};
+document.getElementById('btn-goal').onclick = () => applyVector('GOAL');
+document.getElementById('btn-obstacle').onclick = () => applyVector('OBSTACLE');
+document.getElementById('btn-shift').onclick = () => applyVector('SHIFT');
+
+document.getElementById('btn-add-entity').onclick = () => {
+    if(Object.keys(Ecology.entities).length >= 12) return alert("Context limit reached. Purge an entity first.");
+    const id = "new_" + Date.now();
+    Ecology.entities[id] = { 
+        name: "Anomalous_Residue", pos: {x: Math.floor(Math.random()*Ecology.grid.cols), y: Math.floor(Math.random()*Ecology.grid.rows)}, 
+        icon: "🔹", state: {activity:0.5, stability:0.5}, desc: "Unknown Intrusion", wants: ["Assimilation", "Proximity"], avoids: ["Isolation"] 
+    };
+    updateBonds(); updateUI();
+};
+
+document.getElementById('btn-export').onclick = () => {
+    if (State.history.length === 0) return alert("No dossier events to extract yet.");
+    let md = "# RIPPLES_PERFORMANCE_RECORD\n\n";
+    State.history.forEach(h => md += `## TICK_${h.tick} | ${h.source} | ${h.vector}\n${h.text}\n\n---\n\n`);
+    const blob = new Blob([md], {type: "text/markdown"}); const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = `performance_audit_${Date.now()}.md`; a.click();
+};
+
+document.getElementById('btn-autoplay').onclick = (e) => {
+    State.isAutoplay = !State.isAutoplay;
+    e.target.innerText = State.isAutoplay ? "AUTOPLAY_ON" : "AUTOPLAY_OFF";
+    e.target.style.color = State.isAutoplay ? "var(--text)" : "#888";
+    if(State.isAutoplay) autoRun();
+};
+
+async function autoRun() {
+    if(!State.isAutoplay) return;
+    const ks = Object.keys(Ecology.entities);
+    if(ks.length === 0) return;
+    if(!State.isGenerating) selectEntity(ks[Math.floor(Math.random()*ks.length)]);
+    await new Promise(r => setTimeout(r, 1000));
+    if(State.isAutoplay && !State.isGenerating) await applyVector(['GOAL','OBSTACLE','SHIFT'][Math.floor(Math.random()*3)], "AUTOPLAY_ROUTINE");
+    if(State.isAutoplay) setTimeout(autoRun, 8000);
+}
+
+window.addEventListener('keydown', (e) => {
+    if(e.code === 'Space') { e.preventDefault(); document.getElementById('btn-autoplay').click(); }
+});
+
+setInterval(() => { if(State.ripples.length > 0 || State.activeVectorData || State.shockwaves.length > 0) drawGrid(); }, 30);
+window.onresize = resizeCanvas;
+function resizeCanvas() { const c = document.getElementById('grid-container'); if(!c) return; canvas.width=c.clientWidth; canvas.height=c.clientHeight; drawGrid(); }
+</script>
+</body>
+</html>

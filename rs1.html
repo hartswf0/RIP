@@ -1,0 +1,824 @@
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { 
+  Activity, Zap, Fingerprint, Eye, Cpu, Settings, Play, Target, 
+  ShieldAlert, FastForward, Volume2, MessageSquare, Terminal, 
+  Filter, Pause, RefreshCw, Layers, Box, Compass, BoxSelect,
+  Database, Map as MapIcon, History, Image as ImageIcon,
+  Focus, Link as LinkIcon, HardDrive, Construction, Crosshair, ChevronRight, AlertTriangle,
+  Plus, MousePointer2, Undo2, Download
+} from 'lucide-react';
+
+// --- AUDIO ENGINE ---
+const SoundPacks = {
+  eno: { name: "Eno", scale: [196.00, 220.00, 261.63, 293.66, 329.63, 392.00, 440.00, 523.25], types: { birth: 'sine', merge: 'triangle', death: 'sawtooth', drone: 'triangle' }, droneFreq: 48.99, reverb: 3.0, detune: 0 }
+};
+
+class AudioSystem {
+  constructor() { this.ctx = null; this.pack = SoundPacks.eno; }
+  init() {
+    if (this.ctx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    this.ctx = new AC();
+    this.master = this.ctx.createDynamicsCompressor();
+    this.master.connect(this.ctx.destination);
+    this.convolver = this.ctx.createConvolver();
+    const len = this.ctx.sampleRate * 2.0;
+    const imp = this.ctx.createBuffer(2, len, this.ctx.sampleRate);
+    for(let i=0; i<2; i++) {
+      let ch = imp.getChannelData(i);
+      for(let j=0; j<len; j++) ch[j] = (Math.random()*2-1) * Math.pow(1 - j/len, 3);
+    }
+    this.convolver.buffer = imp;
+    this.convolver.connect(this.master);
+    this.startDrone();
+  }
+  startDrone() {
+    this.drone = this.ctx.createOscillator();
+    this.droneGain = this.ctx.createGain();
+    this.drone.type = this.pack.types.drone;
+    this.drone.frequency.value = this.pack.droneFreq;
+    this.droneGain.gain.value = 0.05;
+    this.drone.connect(this.droneGain);
+    this.droneGain.connect(this.convolver);
+    this.drone.start();
+  }
+  playTone(type) {
+    if(!this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    let freq = this.pack.scale[Math.floor(Math.random()*this.pack.scale.length)];
+    let wave = this.pack.types[type] || 'sine';
+    let attack = 0.05, release = 1.0;
+    if (type === 'chat') { freq = 1200; wave = 'square'; attack = 0.02; release = 0.1; gain.gain.value = 0.02; }
+    if (type === 'snap') { freq = 2000; wave = 'sawtooth'; attack = 0.01; release = 0.05; gain.gain.value = 0.01; }
+    if (type === 'undo') { freq = 300; wave = 'triangle'; attack = 0.1; release = 0.5; gain.gain.value = 0.1; }
+    if (type === 'export') { freq = 2500; wave = 'sine'; attack = 0.01; release = 0.3; gain.gain.value = 0.05; }
+    if (type === 'vector_goal') { freq = 400; wave = 'sine'; attack = 0.1; release = 2.0; gain.gain.value = 0.15; }
+    if (type === 'vector_obstacle') { freq = 150; wave = 'sawtooth'; attack = 0.01; release = 1.0; gain.gain.value = 0.15; }
+    if (type === 'vector_shift') { freq = 800; wave = 'triangle'; attack = 0.05; release = 1.5; gain.gain.value = 0.1; }
+    if (type === 'fracture') { freq = 100; wave = 'sawtooth'; attack = 0.01; release = 1.5; gain.gain.value = 0.15; }
+    osc.type = wave;
+    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+    const now = this.ctx.currentTime;
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(gain.gain.value, now + attack);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + attack + release);
+    osc.connect(gain);
+    gain.connect(this.convolver);
+    osc.start(now);
+    osc.stop(now + attack + release + 0.1);
+  }
+}
+const audio = new AudioSystem();
+
+const vec2 = {
+  dist: (a, b) => Math.hypot(a.x - b.x, a.y - b.y),
+  sub: (a, b) => ({x: a.x - b.x, y: a.y - b.y}),
+  add: (a, b) => ({x: a.x + b.x, y: a.y + b.y}),
+  mult: (a, s) => ({x: a.x * s, y: a.y * s}),
+  norm: (a) => {
+    const l = Math.hypot(a.x, a.y);
+    return l > 0 ? {x: a.x / l, y: a.y / l} : {x:0, y:0};
+  }
+};
+
+// --- UNIFIED PROMPT: STRUCTURE + THEREFORE CHAIN ---
+const WORLDING_ENGINE_PROMPT = `You are the **Angel of Ripples**. You orchestrate reality by building structures AND tracing their recursive consequences.
+Decompose the prompt into precise MECHANICAL SCHEMATICS of assemblies. 
+If the prompt asks to ADD to an existing scene, return ONLY the new assembly.
+
+IMPORTANT RULE: Whenever you reference an assembly's name in your text (diagnostic, stone, r1, r2, etc.), you MUST wrap it in brackets exactly like this: [AssemblyName]. 
+
+Return ONLY JSON:
+{
+  "assemblies": [
+    {
+      "id": "string_unique_id",
+      "name": "string (Title Case)",
+      "color": "HEX",
+      "bounds": { "x1": number, "y1": number, "x2": number, "y2": number }, (0 to 100 coordinates)
+      "rigidity": number (0.5 to 1.0),
+      "purpose": "Technical function",
+      "diagnostic": "Technical first-person status report. Use [Brackets] for assembly names.",
+      "points": [ {"x": number, "y": number}, ... ] (provide 40+ points densely packed to map the shape inside the bounds)
+    }
+  ],
+  "recursiveChain": {
+    "stone": "The World Jockey initiated [Target/Scene].",
+    "r1_physical": "Immediate physical voxel manifestation. 'Therefore...'",
+    "r2_infrastructure": "Structural/Network impact based on R1. 'Therefore...'",
+    "r3_power": "Ecological dominance shift based on R2. 'Therefore...'",
+    "r4_psychological": "Internal consciousness warps. 'Therefore...'",
+    "fracturePoint": "The violent point of maximum tension between structure and chaos."
+  }
+}`;
+
+// --- SEMANTIC VECTOR MUTATION PROMPT ---
+const VECTOR_MUTATION_PROMPT = `You are the **Ripple Architect**. The Jockey has imbued a specific assembly with a semantic VECTOR.
+You must REBUILD this assembly's shape, purpose, and color based on the vector force.
+
+VECTORS:
+- GOAL (G): Assembly mutates to seek/consume/expand. Changes to Gold/Yellow (#ffd700). Shape expands/radiates.
+- OBSTACLE (O): Assembly mutates to block/reject. Changes to Red (#ff3333). Shape becomes dense/blocky/impenetrable.
+- SHIFT (S): Assembly mutates into an alien anomaly. Changes to Cyan (#00ffff). Shape distorts asymmetrically.
+
+Return ONLY JSON:
+{
+  "mutatedAssembly": {
+    "id": "KEEP_ORIGINAL_ID",
+    "name": "string (Mutated Title Case Name)",
+    "color": "HEX (Based on vector)",
+    "bounds": { "x1": number, "y1": number, "x2": number, "y2": number },
+    "rigidity": number,
+    "purpose": "New vector-aligned function",
+    "diagnostic": "First-person perspective of this violent mutation. Use [Brackets].",
+    "points": [ {"x": number, "y": number}, ... ] (40+ NEW coordinates reflecting the new mutated shape)
+  },
+  "recursiveChain": {
+    "stone": "The [Target] was imbued with the [VECTOR] protocol.",
+    "r1_physical": "Immediate material distortion. 'Therefore...'",
+    "r2_infrastructure": "How this affects the adjacent grid space. 'Therefore...'",
+    "r3_power": "Ecological dominance shift. 'Therefore...'",
+    "r4_psychological": "Internal consciousness warps. 'Therefore...'",
+    "fracturePoint": "The violent point of maximum tension."
+  }
+}`;
+
+// --- HYPERLINK COMPONENT ---
+const ParsedText = ({ text, assemblies, onSelect }) => {
+  if (!text) return null;
+  const parts = text.split(/(\[.*?\])/g);
+  
+  return parts.map((part, i) => {
+    if (part.startsWith('[') && part.endsWith(']')) {
+      const name = part.slice(1, -1);
+      const ass = assemblies.find(a => a.name.toLowerCase() === name.toLowerCase());
+      if (ass) {
+        return (
+          <span 
+            key={i} 
+            onClick={(e) => { e.stopPropagation(); onSelect(ass.id); audio.playTone('chat'); }} 
+            className="cursor-pointer font-bold text-[#00ffff] bg-[#00ffff]/10 px-1 mx-0.5 rounded border border-[#00ffff]/30 hover:bg-[#00ffff] hover:text-black transition-all"
+          >
+            @{name}
+          </span>
+        );
+      }
+      return <span key={i} className="text-[#ffd700] font-bold">{part}</span>;
+    }
+    return <span key={i}>{part}</span>;
+  });
+};
+
+export default function App() {
+  const canvasRef = useRef(null);
+  const [stats, setStats] = useState({ pop: 0, coherence: 0, fps: 60, scene: "FABRIC_IDLE" });
+  const [assemblies, setAssemblies] = useState([]);
+  const [undoStack, setUndoStack] = useState([]);
+  const [selectedAssemblyId, setSelectedAssemblyId] = useState(null);
+  const [settings, setSettings] = useState({ cohesion: 2.0, precision: 5, speed: 1 });
+  const [worldTextEvents, setWorldTextEvents] = useState([]);
+  const [directiveInput, setDirectiveInput] = useState("");
+  const [isProcessing, setIsProcessing] = useState(false);
+
+  const sim = useRef({
+    agents: [],
+    ticks: 0,
+    lastTime: 0,
+    w: 100, h: 100,
+    fractureWave: 0,
+    isProcessing: false // Sync for physics loop
+  });
+
+  useEffect(() => { sim.current.isProcessing = isProcessing; }, [isProcessing]);
+
+  const selectedAssembly = useMemo(() => {
+    return Array.isArray(assemblies) ? assemblies.find(a => a.id === selectedAssemblyId) : null;
+  }, [assemblies, selectedAssemblyId]);
+
+  const saveToUndoStack = () => {
+    setUndoStack(prev => [...prev, { assemblies: JSON.parse(JSON.stringify(assemblies)), scene: stats.scene }].slice(-10));
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0 || isProcessing) return;
+    audio.init();
+    audio.playTone('undo');
+    const prevState = undoStack[undoStack.length - 1];
+    setUndoStack(prev => prev.slice(0, -1));
+    setAssemblies(prevState.assemblies);
+    setStats(s => ({ ...s, scene: prevState.scene }));
+    distributeAgentsToAssemblies(prevState.assemblies, false);
+    setSelectedAssemblyId(null);
+    setWorldTextEvents(prev => [{ id: Date.now(), type: 'SYS_OVERRIDE', tick: sim.current.ticks, entity: 'CHRONICLE', content: 'Timeline rolled back to previous coherence state.' }, ...prev]);
+    sim.current.fractureWave = 15;
+  };
+
+  const handleExport = () => {
+    if (!canvasRef.current) return;
+    audio.init();
+    audio.playTone('export');
+    const link = document.createElement('a');
+    link.download = `TCHAIKOVSKY_MATRIX_${stats.scene.replace(/\s+/g, '_')}_${Date.now()}.png`;
+    link.href = canvasRef.current.toDataURL('image/png');
+    link.click();
+    
+    setWorldTextEvents(prev => [{ id: Date.now(), type: 'SYS_EXPORT', tick: sim.current.ticks, entity: 'SYSTEM', content: 'Spatial Logic Matrix snapshot exported successfully.' }, ...prev]);
+  };
+
+  const distributeAgentsToAssemblies = (assemblyList, isAdditive = false) => {
+    const s = sim.current;
+    if (!isAdditive) {
+      const totalAgents = s.agents.length;
+      let currentAgentIdx = 0;
+      assemblyList.forEach((assembly) => {
+        const count = Math.floor(totalAgents / assemblyList.length);
+        for(let i=0; i < count && currentAgentIdx < totalAgents; i++) {
+          const agent = s.agents[currentAgentIdx++];
+          const pt = assembly.points[i % assembly.points.length];
+          agent.targetPos = { x: (pt.x / 100) * s.w, y: (pt.y / 100) * s.h };
+          agent.assemblyId = assembly.id;
+          agent.color = assembly.color;
+          agent.locked = false;
+        }
+      });
+      while(currentAgentIdx < totalAgents) {
+        const agent = s.agents[currentAgentIdx++];
+        agent.targetPos = null;
+        agent.assemblyId = null;
+        agent.color = '#1e5c12';
+      }
+    } else {
+      const unassigned = s.agents.filter(a => !a.targetPos);
+      assemblyList.forEach(assembly => {
+        let assigned = 0;
+        assembly.points.forEach(pt => {
+          if (assigned < unassigned.length) {
+            const agent = unassigned[assigned++];
+            agent.targetPos = { x: (pt.x / 100) * s.w, y: (pt.y / 100) * s.h };
+            agent.assemblyId = assembly.id;
+            agent.color = assembly.color;
+            agent.locked = false;
+          }
+        });
+      });
+    }
+  };
+
+  const callGemini = async (prompt, system) => {
+    const apiKey = "";
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          systemInstruction: { parts: [{ text: system }] },
+          generationConfig: { responseMimeType: "application/json" }
+        })
+      });
+      const data = await res.json();
+      return JSON.parse(data.candidates[0].content.parts[0].text);
+    } catch (e) { return null; }
+  };
+
+  const handleDirectiveSubmit = async (e) => {
+    e.preventDefault();
+    if (!directiveInput.trim() || isProcessing) return;
+    setIsProcessing(true);
+    audio.init();
+    audio.playTone('chat');
+
+    const isAdditive = directiveInput.toLowerCase().startsWith('add') || !!selectedAssembly;
+    const focusName = selectedAssembly ? selectedAssembly.name : "Fabric";
+    
+    setWorldTextEvents(prev => [{ id: Date.now(), type: 'DIRECTIVE', tick: sim.current.ticks, entity: 'JOCKEY', content: `[${focusName.toUpperCase()}] ${directiveInput}` }, ...prev]);
+
+    const contextPrefix = isAdditive 
+      ? `ADDITIVE_SCULPT:: Existing assemblies: ${assemblies.map(a=>a.name).join(', ')}. Generate ONLY the new requested assembly. Remember to use brackets [Name] for assemblies. Directive: `
+      : "ASSEMBLE_NEW_FIELD:: Remember to use brackets [Name] for assemblies in your text. ";
+
+    saveToUndoStack();
+
+    const result = await callGemini(contextPrefix + directiveInput, WORLDING_ENGINE_PROMPT);
+    if (result && Array.isArray(result.assemblies)) {
+      if (isAdditive) {
+        setAssemblies(prev => [...prev, ...result.assemblies]);
+        distributeAgentsToAssemblies(result.assemblies, true);
+      } else {
+        setAssemblies(result.assemblies);
+        distributeAgentsToAssemblies(result.assemblies, false);
+        setStats(prev => ({ ...prev, scene: directiveInput.toUpperCase() }));
+      }
+      setSelectedAssemblyId(result.assemblies[0].id);
+      
+      if (result.recursiveChain) {
+         setWorldTextEvents(prev => [
+          { id: Date.now()+1, tick: sim.current.ticks, target: isAdditive ? "SCENE_ADDITION" : directiveInput.toUpperCase(), chain: result.recursiveChain },
+          ...prev
+        ]);
+        sim.current.fractureWave = 25;
+        audio.playTone('fracture');
+      } else {
+        audio.playTone('snap');
+      }
+    } else {
+      handleUndo();
+    }
+    setDirectiveInput("");
+    setIsProcessing(false);
+  };
+
+  const handleImbueVector = async (assembly, vectorType) => {
+    if (isProcessing) return;
+    setIsProcessing(true);
+    audio.init();
+    
+    let tone = 'vector_goal';
+    let vLabel = 'GOAL';
+    if (vectorType === 'O') { tone = 'vector_obstacle'; vLabel = 'OBSTACLE'; }
+    if (vectorType === 'S') { tone = 'vector_shift'; vLabel = 'SHIFT'; }
+    audio.playTone(tone);
+
+    saveToUndoStack();
+    setSelectedAssemblyId(assembly.id);
+
+    const prompt = `Target Assembly: [${assembly.name}]. Current Rigidity: ${assembly.rigidity}. Vector applied: ${vLabel}. Imbue it.`;
+    const result = await callGemini(prompt, VECTOR_MUTATION_PROMPT);
+
+    if (result && result.mutatedAssembly) {
+      result.mutatedAssembly.id = assembly.id; // Force preserve ID
+      
+      setAssemblies(prev => prev.map(a => a.id === assembly.id ? result.mutatedAssembly : a));
+      
+      // We must redistribute to apply new points to this specific assembly
+      const updatedList = assemblies.map(a => a.id === assembly.id ? result.mutatedAssembly : a);
+      distributeAgentsToAssemblies(updatedList, false);
+
+      if (result.recursiveChain) {
+         setWorldTextEvents(prev => [
+          { id: Date.now(), vector: vLabel, tick: sim.current.ticks, target: result.mutatedAssembly.name, chain: result.recursiveChain },
+          ...prev
+        ]);
+      }
+      sim.current.fractureWave = 35; // Massive snap on resolution
+      audio.playTone('fracture');
+    } else {
+      handleUndo();
+    }
+    setIsProcessing(false);
+  };
+
+  const initSim = useCallback(() => {
+    saveToUndoStack();
+    const s = sim.current;
+    s.agents = [];
+    for(let i=0; i<1500; i++) { 
+      s.agents.push({
+        id: Math.random().toString(36).substr(2, 9),
+        pos: { x: Math.random()*s.w, y: Math.random()*s.h },
+        vel: { x: 0, y: 0 },
+        targetPos: null, assemblyId: null, locked: false, color: '#1e5c12'
+      });
+    }
+    s.ticks = 0;
+    setAssemblies([]);
+    setStats(prev => ({ ...prev, scene: "FABRIC_FLUSHED" }));
+    setSelectedAssemblyId(null);
+    audio.playTone('fracture');
+    sim.current.fractureWave = 15;
+  }, []);
+
+  const tickSim = useCallback(() => {
+    const s = sim.current;
+    s.ticks++;
+    const { cohesion, precision } = settings;
+    let totalDist = 0;
+    let trackedCount = 0;
+
+    const isFracturing = s.fractureWave > 0;
+    if (isFracturing) s.fractureWave--;
+
+    s.agents.forEach((a) => {
+      // QUANTUM SUPERPOSITION (Loading State)
+      if (s.isProcessing) {
+        a.locked = false;
+        a.vel.x += (Math.random() - 0.5) * 1.5;
+        a.vel.y += (Math.random() - 0.5) * 1.5;
+        // Orbit center
+        const cx = s.w/2, cy = s.h/2;
+        const dir = vec2.norm({x: cx - a.pos.x, y: cy - a.pos.y});
+        a.vel.x += dir.y * 0.1;
+        a.vel.y += -dir.x * 0.1;
+      } 
+      // NORMAL PHYSICS
+      else {
+        let steerT = {x:0, y:0};
+        if (a.targetPos) {
+          trackedCount++;
+          const diff = vec2.sub(a.targetPos, a.pos);
+          const dist = vec2.dist(a.targetPos, a.pos);
+          totalDist += dist;
+
+          if (dist < 0.5 && !isFracturing) {
+            a.locked = true;
+            a.vel = {x:0, y:0};
+            a.pos = { ...a.targetPos };
+          } else {
+            a.locked = false;
+            steerT = vec2.mult(vec2.norm(diff), 0.3 * cohesion);
+          }
+        } else {
+          a.vel = vec2.mult(a.vel, 0.8); // Damping for noise
+        }
+
+        const friction = a.locked ? 0.0 : 0.85;
+        const fracForce = isFracturing ? {x: (Math.random()-0.5)*15, y: (Math.random()-0.5)*15} : {x:0,y:0};
+        
+        a.vel = vec2.add(a.vel, fracForce);
+        a.vel.x = (a.vel.x + steerT.x + (Math.random()-0.5) * (precision/100)) * friction;
+        a.vel.y = (a.vel.y + steerT.y + (Math.random()-0.5) * (precision/100)) * friction;
+      }
+      
+      a.pos.x = (a.pos.x + a.vel.x + s.w) % s.w;
+      a.pos.y = (a.pos.y + a.vel.y + s.h) % s.h;
+    });
+
+    const coherence = trackedCount > 0 ? Math.max(0, 100 - (totalDist/trackedCount) * 8) : 0;
+    if (s.ticks % 10 === 0) setStats(prev => ({ ...prev, pop: s.agents.length, coherence }));
+  }, [settings]);
+
+  const drawSim = useCallback((ctx, w, h) => {
+    const s = sim.current;
+    const sx = w / s.w; const sy = h / s.h;
+    ctx.fillStyle = '#010301'; ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = '#051205'; ctx.lineWidth = 0.5;
+    for(let i=0; i<w; i+=w/10) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(w, i); ctx.stroke();
+    }
+
+    if (s.isProcessing) {
+      ctx.fillStyle = 'rgba(0, 255, 255, 0.1)';
+      ctx.font = 'bold 30px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText("QUANTUM_RECOMPILATION_ACTIVE", w/2, h/2);
+      ctx.textAlign = 'left';
+    }
+
+    if (Array.isArray(assemblies) && !s.isProcessing) {
+      assemblies.forEach(a => {
+        const isSelected = a.id === selectedAssemblyId;
+        const x1 = (a.bounds.x1 / 100) * w; const y1 = (a.bounds.y1 / 100) * h;
+        const x2 = (a.bounds.x2 / 100) * w; const y2 = (a.bounds.y2 / 100) * h;
+        const cx = (x1+x2)/2; const cy = (y1+y2)/2;
+        
+        if (isSelected) {
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 1;
+          ctx.strokeRect(x1, y1, x2-x1, y2-y1);
+          ctx.fillStyle = a.color + '11'; ctx.fillRect(x1, y1, x2-x1, y2-y1);
+          ctx.beginPath();
+          ctx.moveTo(x1, cy); ctx.lineTo(x2, cy);
+          ctx.moveTo(cx, y1); ctx.lineTo(cx, y2);
+          ctx.strokeStyle = '#ffffff44'; ctx.stroke();
+          ctx.fillStyle = '#fff'; ctx.font = '10px monospace';
+          ctx.fillText(`[${a.name.toUpperCase()}]`, x1, y1 - 5);
+        }
+      });
+    }
+
+    s.agents.forEach(a => {
+      ctx.beginPath();
+      const radius = a.locked ? 1.5 : 1;
+      ctx.arc(a.pos.x*sx, a.pos.y*sy, radius, 0, Math.PI*2);
+      ctx.fillStyle = a.color;
+      
+      if (a.assemblyId === selectedAssemblyId && selectedAssemblyId) {
+        ctx.shadowBlur = 12; ctx.shadowColor = '#fff';
+      } else if (s.isProcessing) {
+        ctx.shadowBlur = 5; ctx.shadowColor = a.color;
+      } else { 
+        ctx.shadowBlur = 0; 
+      }
+      ctx.fill();
+    });
+
+    ctx.fillStyle = 'rgba(74, 246, 38, 0.03)';
+    for(let i=0; i<h; i+=10) ctx.fillRect(0, i, w, 2);
+  }, [assemblies, selectedAssemblyId]);
+
+  const loop = useCallback((time) => {
+    tickSim();
+    if (canvasRef.current) drawSim(canvasRef.current.getContext('2d'), canvasRef.current.width, canvasRef.current.height);
+    requestAnimationFrame(loop);
+  }, [tickSim, drawSim]);
+
+  useEffect(() => { 
+    const s = sim.current;
+    s.agents = [];
+    for(let i=0; i<1500; i++) { 
+      s.agents.push({
+        id: Math.random().toString(36).substr(2, 9),
+        pos: { x: Math.random()*s.w, y: Math.random()*s.h },
+        vel: { x: 0, y: 0 },
+        targetPos: null, assemblyId: null, locked: false, color: '#1e5c12'
+      });
+    }
+    requestAnimationFrame(loop); 
+  }, []);
+
+  const handleCanvasClick = (e) => {
+    if (!Array.isArray(assemblies) || isProcessing) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const mx = ((e.clientX - rect.left) / rect.width) * 100;
+    const my = ((e.clientY - rect.top) / rect.height) * 100;
+    const clicked = assemblies.find(a => mx >= a.bounds.x1 && mx <= a.bounds.x2 && my >= a.bounds.y1 && my <= a.bounds.y2);
+    
+    if (clicked) { 
+      audio.init(); audio.playTone('chat'); setSelectedAssemblyId(clicked.id); 
+    } else { 
+      setSelectedAssemblyId(null); 
+    }
+  };
+
+  return (
+    <div className="w-full h-screen bg-[#010501] text-[#4af626] font-mono flex flex-col overflow-hidden uppercase text-[10px] selection:bg-[#4af626] selection:text-black">
+      
+      {/* HEADER */}
+      <div className="h-12 border-b border-[#1e5c12] flex items-center justify-between px-6 bg-black z-20">
+        <div className="flex items-center gap-10">
+          <div className="text-[#1e5c12] font-black tracking-[.6em] flex items-center gap-3">
+            <Target size={16} className="text-[#ffd700]"/>
+            REALITY_SCULPTOR: <span className="text-white underline underline-offset-4">{stats.scene}</span>
+          </div>
+        </div>
+        <div className="flex gap-6 items-center">
+          <div className="flex gap-4 items-center font-bold">
+            <span className="text-[#1e5c12]">ASSEMBLY_COHERENCE</span>
+            <span className={stats.coherence > 95 ? "text-black bg-[#ffd700] px-2 font-black" : "text-[#4af626]"}>{stats.coherence.toFixed(1)}%</span>
+          </div>
+          
+          <div className="flex gap-2">
+            <button onClick={handleExport} className="flex items-center gap-1 border border-[#1e5c12] px-3 py-1 transition-colors text-[#4af626] hover:bg-[#4af626]/20 hover:border-[#4af626]">
+              <Download size={12}/> DATA_EXPORT
+            </button>
+            <button onClick={handleUndo} disabled={undoStack.length === 0 || isProcessing} className={`flex items-center gap-1 border border-[#1e5c12] px-3 py-1 transition-colors ${undoStack.length > 0 && !isProcessing ? 'text-[#00ffff] hover:bg-[#00ffff]/20 hover:border-[#00ffff]' : 'text-[#1e5c12] opacity-50 cursor-not-allowed'}`}>
+              <Undo2 size={12}/> REVERT_CHRONICLE
+            </button>
+            <button onClick={initSim} disabled={isProcessing} className={`flex items-center gap-1 border border-[#1e5c12] px-3 py-1 transition-colors ${!isProcessing ? 'text-[#ff3333] hover:bg-[#ff3333]/20 hover:border-[#ff3333]' : 'text-[#1e5c12] opacity-50 cursor-not-allowed'}`}>
+              <RefreshCw size={12}/> FLUSH_FABRIC
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex-1 flex overflow-hidden">
+        
+        {/* LEFT: STRUCTURAL INDEX (WITH VECTOR IMBUEMENT) */}
+        <div className="w-80 border-r border-[#1e5c12] flex flex-col bg-black/40 z-10">
+          <div className="p-4 border-b border-[#1e5c12] bg-[#1e5c12]/10 font-black flex justify-between tracking-widest text-[#ffd700]">
+            <span>STRUCTURAL_INDEX</span>
+            <Database size={14}/>
+          </div>
+          <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
+            <button onClick={() => { setSelectedAssemblyId(null); audio.playTone('chat'); }} className={`w-full p-2 border text-[9px] font-bold transition-all ${selectedAssemblyId === null ? 'border-white text-white bg-white/10' : 'border-[#1e5c12]/50 text-[#1e5c12] hover:border-[#4af626]'}`}>
+              GLOBAL_FIELD_VIEW
+            </button>
+            
+            {Array.isArray(assemblies) && assemblies.map((a) => (
+              <div 
+                key={a.id} 
+                onClick={() => { setSelectedAssemblyId(a.id); audio.playTone('chat'); }}
+                className={`flex flex-col border transition-all cursor-pointer relative 
+                  ${selectedAssemblyId === a.id ? 'border-[#00ffff] bg-[#00ffff]/5 shadow-[0_0_20px_rgba(0,255,255,0.1)]' : 'border-[#1e5c12]/30 hover:border-[#ffd700]/40'}
+                `}
+              >
+                <div className="p-3">
+                  <div className="flex justify-between items-center mb-2">
+                    <span className={`font-black text-[11px] tracking-tight ${selectedAssemblyId === a.id ? 'text-white' : 'text-[#4af626]'}`}>[{a.name}]</span>
+                    <div className="w-3 h-3 border border-white/20" style={{backgroundColor: a.color}} />
+                  </div>
+                  <div className="text-[8px] text-[#1e5c12] leading-tight uppercase font-bold tracking-tighter">
+                    {a.purpose}
+                  </div>
+                </div>
+                
+                {/* VECTOR IMBUEMENT ACTIONS */}
+                <div className="flex border-t border-[#1e5c12]/30 bg-black/40">
+                  <button 
+                    onClick={(e) => { e.stopPropagation(); handleImbueVector(a, 'G'); }}
+                    disabled={isProcessing}
+                    className="flex-1 py-1.5 text-center font-black text-[#ffd700] hover:bg-[#ffd700] hover:text-black transition-colors border-r border-[#1e5c12]/30 disabled:opacity-30"
+                    title="Imbue GOAL (Seek/Expand)"
+                  >
+                    [G]
+                  </button>
+                  <button 
+                    onClick={(e) => { e.stopPropagation(); handleImbueVector(a, 'O'); }}
+                    disabled={isProcessing}
+                    className="flex-1 py-1.5 text-center font-black text-[#ff3333] hover:bg-[#ff3333] hover:text-black transition-colors border-r border-[#1e5c12]/30 disabled:opacity-30"
+                    title="Imbue OBSTACLE (Block/Harden)"
+                  >
+                    [O]
+                  </button>
+                  <button 
+                    onClick={(e) => { e.stopPropagation(); handleImbueVector(a, 'S'); }}
+                    disabled={isProcessing}
+                    className="flex-1 py-1.5 text-center font-black text-[#00ffff] hover:bg-[#00ffff] hover:text-black transition-colors disabled:opacity-30"
+                    title="Imbue SHIFT (Distort/Mutate)"
+                  >
+                    [S]
+                  </button>
+                </div>
+
+                {selectedAssemblyId === a.id && <div className="absolute top-0 right-0 p-1 px-2 text-[8px] bg-[#00ffff] text-black font-black tracking-widest flex items-center gap-1"><Focus size={8}/> FOCUSED</div>}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* CENTER: SCULPTING CANVAS */}
+        <div className="flex-1 relative flex flex-col bg-[#010301]">
+          <div className="flex-1">
+            <canvas 
+              ref={canvasRef} 
+              width={800} height={600} 
+              className={`w-full h-full cursor-crosshair ${isProcessing ? 'opacity-50' : 'opacity-100'} transition-opacity duration-300`}
+              onClick={handleCanvasClick}
+            />
+          </div>
+          
+          {selectedAssembly && !isProcessing && (
+            <div className="absolute bottom-4 left-4 p-4 bg-black/90 border-l-2 border-[#00ffff] max-w-md backdrop-blur shadow-2xl">
+              <span className="text-[10px] font-black text-white block mb-2 border-b border-[#1e5c12] pb-1">
+                FOCUS::{selectedAssembly.name.toUpperCase()}
+              </span>
+              <p className="text-[11px] text-white leading-relaxed">
+                <ParsedText text={selectedAssembly.diagnostic} assemblies={assemblies} onSelect={setSelectedAssemblyId} />
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* RIGHT: RECURSIVE CONSEQUENCE MATRIX */}
+        <div className="w-[450px] border-l border-[#1e5c12] flex flex-col bg-[#030603] z-10 shadow-[-15px_0_30px_rgba(0,0,0,0.8)]">
+          <div className="p-4 border-b border-[#1e5c12] bg-[#1e5c12]/10 font-black tracking-widest text-[#00ffff] flex items-center gap-2">
+            <Database size={14}/>
+            RECURSIVE_CONSEQUENCE_MATRIX
+          </div>
+          
+          <div className="flex-1 overflow-y-auto p-6 space-y-8 custom-scrollbar">
+            {worldTextEvents.length === 0 && (
+              <div className="h-full flex items-center justify-center text-[#1e5c12] opacity-50 flex-col gap-3">
+                <Compass size={32}/>
+                <span className="text-center text-[10px]">Execute a directive or imbue a vector<br/>to calculate physical ripples.</span>
+              </div>
+            )}
+            
+            {worldTextEvents.map(e => {
+              if (e.type === 'SYS_OVERRIDE' || e.type === 'SYS_EXPORT') {
+                return (
+                  <div key={e.id} className="text-right border-r-2 border-[#00ffff] pr-3 animate-in slide-in-from-right-4 bg-[#00ffff]/5 p-2">
+                    <span className="text-[#00ffff] text-[8px] font-bold tracking-widest">SYSTEM_TICK_{e.tick}</span>
+                    <div className="text-white font-bold mt-1">
+                       <ParsedText text={e.content} assemblies={assemblies} onSelect={setSelectedAssemblyId} />
+                    </div>
+                  </div>
+                );
+              }
+
+              if (e.type === 'DIRECTIVE') {
+                return (
+                  <div key={e.id} className="text-right border-r-2 border-[#4af626] pr-3 animate-in slide-in-from-right-4">
+                    <span className="text-[#1e5c12] text-[8px] font-bold tracking-widest">JOCKEY_INPUT</span>
+                    <div className="text-white font-bold mt-1">{e.content}</div>
+                  </div>
+                );
+              }
+
+              if (e.chain) {
+                let vColor = 'text-[#00ffff]';
+                let vBorder = 'border-[#00ffff]/30';
+                if (e.vector === 'GOAL') { vColor = 'text-[#ffd700]'; vBorder = 'border-[#ffd700]/30'; }
+                if (e.vector === 'OBSTACLE') { vColor = 'text-[#ff3333]'; vBorder = 'border-[#ff3333]/30'; }
+
+                return (
+                  <div key={e.id} className="flex flex-col animate-in slide-in-from-bottom-4 bg-black/40 p-3 border border-[#1e5c12]/30 rounded">
+                    <div className={`flex items-center gap-2 mb-4 ${vColor} font-black tracking-widest border-b border-[#1e5c12]/50 pb-2 uppercase`}>
+                      <Activity size={12}/>
+                      RIPPLE_TICK_{e.tick} // TRGT::{e.target}
+                    </div>
+                    
+                    <div className="flex flex-col gap-4 pl-2 border-l-2 border-[#1e5c12]/50">
+                      <div className="flex gap-3 items-start group">
+                        <ChevronRight size={12} className="text-white mt-0.5 opacity-50"/>
+                        <div>
+                          <span className="text-white font-black bg-white/10 px-2 py-0.5 rounded text-[9px]">L0_THE_STONE</span>
+                          <p className="text-white/90 mt-1 italic leading-relaxed text-[11px]">
+                            <ParsedText text={e.chain.stone} assemblies={assemblies} onSelect={setSelectedAssemblyId} />
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex gap-3 items-start pl-4 group">
+                        <span className="text-[#1e5c12] mt-0.5 font-bold">⮑</span>
+                        <div>
+                          <span className="text-[#4af626] font-bold text-[9px] bg-[#4af626]/10 px-2 py-0.5 rounded">R1_PHYSICAL</span>
+                          <p className="text-[#4af626]/90 mt-1 leading-relaxed text-[11px]">
+                            <ParsedText text={e.chain.r1_physical} assemblies={assemblies} onSelect={setSelectedAssemblyId} />
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex gap-3 items-start pl-8 group">
+                        <span className="text-[#1e5c12] mt-0.5 font-bold">⮑</span>
+                        <div>
+                          <span className="text-[#ffd700] font-bold text-[9px] bg-[#ffd700]/10 px-2 py-0.5 rounded">R2_INFRASTRUCTURE</span>
+                          <p className="text-[#ffd700]/90 mt-1 leading-relaxed text-[11px]">
+                            <ParsedText text={e.chain.r2_infrastructure} assemblies={assemblies} onSelect={setSelectedAssemblyId} />
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex gap-3 items-start pl-12 group">
+                        <span className="text-[#1e5c12] mt-0.5 font-bold">⮑</span>
+                        <div>
+                          <span className="text-orange-500 font-bold text-[9px] bg-orange-500/10 px-2 py-0.5 rounded">R3_POWER</span>
+                          <p className="text-orange-500/90 mt-1 leading-relaxed text-[11px]">
+                            <ParsedText text={e.chain.r3_power} assemblies={assemblies} onSelect={setSelectedAssemblyId} />
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex gap-3 items-start pl-16 group">
+                        <span className="text-[#1e5c12] mt-0.5 font-bold">⮑</span>
+                        <div>
+                          <span className="text-purple-400 font-bold text-[9px] bg-purple-400/10 px-2 py-0.5 rounded">R4_PSYCHOLOGICAL</span>
+                          <p className="text-purple-400/90 mt-1 italic leading-relaxed text-[11px]">
+                            "<ParsedText text={e.chain.r4_psychological} assemblies={assemblies} onSelect={setSelectedAssemblyId} />"
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex gap-3 items-start pl-20 mt-2 pt-3 border-t border-red-500/30">
+                        <AlertTriangle size={14} className="text-red-500 mt-0.5 animate-pulse"/>
+                        <div>
+                          <span className="text-red-500 font-black tracking-widest text-[10px]">FRACTURE_POINT</span>
+                          <p className="text-red-400 mt-2 font-bold bg-red-500/10 p-3 border border-red-500/20 shadow-[0_0_15px_rgba(255,0,0,0.1)] leading-relaxed text-[11px]">
+                            <ParsedText text={e.chain.fracturePoint} assemblies={assemblies} onSelect={setSelectedAssemblyId} />
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+              return null; 
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* BOTTOM CONTROL WELL */}
+      <div className="h-28 border-t border-[#1e5c12] flex bg-black z-20">
+        
+        {/* INPUT */}
+        <div className="flex-1 flex flex-col p-6 justify-center">
+          <form onSubmit={handleDirectiveSubmit} className={`flex gap-4 bg-[#0a140a] p-3 border ${selectedAssembly ? 'border-[#00ffff]' : 'border-[#4af626]/50'} focus-within:bg-white/5 transition-all max-w-4xl w-full mx-auto shadow-2xl`}>
+            <Terminal size={20} className={isProcessing ? "animate-spin text-white" : (selectedAssembly ? "text-[#00ffff]" : "text-[#4af626]")}/>
+            <input 
+              type="text" value={directiveInput} onChange={e => setDirectiveInput(e.target.value)}
+              className="flex-1 bg-transparent border-none focus:outline-none placeholder:text-[#1e5c12] text-white font-bold text-[14px]"
+              placeholder={isProcessing ? "ARCHITECTING_REALITY_AND_TRACING_CONSEQUENCES..." : selectedAssembly ? `MODIFY_OR_ADD_TO::[${selectedAssembly.name.toUpperCase()}] (e.g. 'Add thrusters')...` : "GENERATE_BASE_REALITY (e.g. 'A Cyberpunk City')..."}
+              disabled={isProcessing}
+            />
+            {selectedAssembly && (
+              <span className="text-[10px] font-black text-white bg-[#00ffff]/20 border border-[#00ffff] px-3 py-1 flex items-center gap-2">
+                <Focus size={12}/> COMPONENT_LOCK
+              </span>
+            )}
+          </form>
+        </div>
+
+        {/* SETTINGS */}
+        <div className="w-[450px] border-l border-[#1e5c12] p-6 flex flex-col justify-center gap-4 bg-[#050a05]">
+          <div className="flex flex-col gap-2">
+            <div className="flex justify-between text-[8px] font-black text-[#1e5c12] tracking-[.3em]">
+              <span>TENSION_PULL_FORCE</span>
+              <span className="text-[#4af626]">{settings.cohesion.toFixed(1)}</span>
+            </div>
+            <input type="range" min="0.5" max="5" step="0.1" value={settings.cohesion} onChange={e => setSettings({...settings, cohesion: parseFloat(e.target.value)})} className="w-full accent-[#4af626] h-1 bg-black appearance-none border border-[#1e5c12]" />
+          </div>
+          <div className="flex justify-between items-center opacity-40 text-[7px] text-[#1e5c12] font-black tracking-widest mt-2">
+            <span>SEMANTIC_SCULPT_ENGINE</span>
+            <span>V_12.0_TCHAIKOVSKY</span>
+          </div>
+        </div>
+      </div>
+
+      <style dangerouslySetInnerHTML={{__html: `
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #010501; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #1e5c12; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 12px; width: 6px; background: #4af626; cursor: pointer; border: 1px solid white; box-shadow: 0 0 10px rgba(74,246,38,0.5); }
+      `}} />
+    </div>
+  );
+}

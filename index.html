@@ -1,0 +1,3055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>RIPPLES | Worldtext Generator</title>
+  <style>
+    :root {
+      --term-bg: #070b07;
+      --term-panel: #0d130d;
+      --term-text: #d7f3d2;
+      --term-dim: #294329;
+      --term-muted: #8eb38b;
+      --term-alert: #ff3333;
+      --term-gold: #ffd700;
+      --term-cyan: #00ffff;
+      --grid-line: #0a1f0a;
+      --grid-cell: #071507;
+      --grid-node: #123712;
+      --scanline-opacity: 0;
+      --flicker-opacity: 0;
+      --ripple-speed: 1;
+      --shadow-glow: none;
+      --border: 1px solid var(--term-dim);
+      --radius: 8px;
+      --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --cell-size: min(9.6vw, 56px);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--term-bg);
+      color: var(--term-text);
+      font-family: var(--font-mono);
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-text-size-adjust: 100%;
+      overscroll-behavior: none;
+    }
+
+    body {
+      background: var(--term-bg);
+      overflow: hidden;
+    }
+
+    body::before,
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 50;
+      display: none;
+    }
+
+    body::before {
+      background:
+        repeating-linear-gradient(
+          to bottom,
+          rgba(255, 255, 255, 0) 0,
+          rgba(255, 255, 255, 0) 2px,
+          rgba(74, 246, 38, var(--scanline-opacity)) 3px,
+          rgba(74, 246, 38, 0) 4px
+        );
+      opacity: 0.45;
+    }
+
+    body::after {
+      background: rgba(255, 255, 255, var(--flicker-opacity));
+      animation: crt-flicker 0.16s infinite steps(2);
+      opacity: 0.6;
+      mix-blend-mode: screen;
+    }
+
+    @keyframes crt-flicker {
+      0% { opacity: 0.14; }
+      50% { opacity: 0.05; }
+      100% { opacity: 0.12; }
+    }
+
+    .app-shell {
+      position: relative;
+      height: 100dvh;
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: 10px;
+      padding-top: max(10px, env(safe-area-inset-top));
+      padding-right: max(10px, env(safe-area-inset-right));
+      padding-bottom: max(10px, env(safe-area-inset-bottom));
+      padding-left: max(10px, env(safe-area-inset-left));
+    }
+
+    .panel {
+      position: relative;
+      background: var(--term-panel);
+      border: var(--border);
+      border-radius: var(--radius);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.01);
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-bottom: var(--border);
+      color: var(--term-muted);
+      letter-spacing: 0.02em;
+      font-size: 12px;
+      background: rgba(255, 255, 255, 0.01);
+    }
+
+    .panel-header strong {
+      color: #f1fff0;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .topbar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-title {
+      font-size: 17px;
+      letter-spacing: 0.06em;
+      color: #f1fff0;
+      white-space: nowrap;
+    }
+
+    .brand-sub {
+      color: #b9d0b7;
+      font-size: 12px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+
+    .status-pill {
+      border: var(--border);
+      padding: 5px 9px;
+      border-radius: 8px;
+      color: #d0e9cd;
+      background: rgba(255,255,255,0.01);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .status-pill strong {
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    .status-row .status-pill:nth-child(n+3) {
+      opacity: 0.75;
+    }
+
+    .layout {
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(360px, 1.2fr) minmax(240px, 0.75fr) minmax(360px, 1.15fr) minmax(300px, 0.95fr);
+      gap: 10px;
+    }
+
+    .stack {
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) minmax(180px, 0.48fr);
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .stage-panel {
+      display: grid;
+      grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+      min-height: 0;
+    }
+
+    .stage-meta {
+      display: grid;
+      grid-template-columns: auto 1fr auto auto;
+      gap: 8px;
+      align-items: center;
+      padding: 10px;
+      border-bottom: var(--border);
+    }
+
+    .scenario-nav {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .scenario-nav button,
+    .toggle-btn,
+    .mini-btn,
+    .vector-btn,
+    .latent-card,
+    .audit-entry,
+    .entity-item,
+    .worldtext .entity-inline {
+      font: inherit;
+    }
+
+    .mini-btn, .toggle-btn, .scenario-nav button {
+      border: var(--border);
+      background: #071507;
+      color: var(--term-text);
+      padding: 6px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    button, input, select {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: rgba(74, 246, 38, 0.15);
+    }
+
+    .mini-btn:hover, .toggle-btn:hover, .scenario-nav button:hover {
+      background: rgba(74, 246, 38, 0.07);
+      border-color: rgba(74, 246, 38, 0.35);
+    }
+
+    select {
+      width: 100%;
+      min-width: 0;
+      border: var(--border);
+      border-radius: 6px;
+      background: #071507;
+      color: var(--term-text);
+      padding: 7px 9px;
+      font: inherit;
+    }
+
+    .scenario-desc {
+      padding: 10px;
+      color: #a5d6a2;
+      border-bottom: var(--border);
+      min-height: 54px;
+      display: flex;
+      align-items: center;
+    }
+
+    .grid-stage {
+      position: relative;
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 280px;
+      overflow: hidden;
+    }
+
+    .grid-stage::before {
+      content: "";
+      position: absolute;
+      inset: 8px;
+      border-radius: 8px;
+      opacity: 0.25;
+      pointer-events: none;
+    }
+
+    .grid-stage[data-bg="wood-grain"]::before {
+      background:
+        repeating-linear-gradient(
+          8deg,
+          rgba(120, 80, 25, 0.18) 0 4px,
+          rgba(70, 40, 10, 0.12) 4px 8px
+        );
+    }
+
+    .grid-stage[data-bg="plaster"]::before {
+      background:
+        radial-gradient(circle at 20% 20%, rgba(180, 180, 160, 0.18), transparent 45%),
+        radial-gradient(circle at 70% 65%, rgba(90, 120, 90, 0.14), transparent 55%),
+        repeating-linear-gradient(0deg, rgba(200, 200, 180, 0.06) 0 2px, rgba(0,0,0,0) 2px 6px);
+    }
+
+    .grid-stage[data-bg="loam"]::before {
+      background:
+        radial-gradient(circle at 30% 25%, rgba(87, 59, 20, 0.2), transparent 50%),
+        radial-gradient(circle at 80% 70%, rgba(20, 70, 25, 0.16), transparent 55%),
+        repeating-linear-gradient(35deg, rgba(60, 40, 15, 0.08) 0 3px, rgba(0,0,0,0) 3px 7px);
+    }
+
+    .grid-stage[data-bg="concrete"]::before {
+      background:
+        radial-gradient(circle at 25% 20%, rgba(110, 110, 110, 0.18), transparent 50%),
+        radial-gradient(circle at 65% 55%, rgba(30, 50, 70, 0.16), transparent 50%),
+        repeating-linear-gradient(45deg, rgba(110, 110, 110, 0.04) 0 2px, rgba(0,0,0,0) 2px 8px);
+    }
+
+    .grid-frame {
+      position: relative;
+      width: min(100%, 560px);
+      aspect-ratio: var(--grid-aspect, 8 / 6);
+      border: 1px solid rgba(74, 246, 38, 0.18);
+      border-radius: 10px;
+      background: rgba(4, 10, 4, 0.92);
+      overflow: hidden;
+    }
+
+    .grid-lines {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    .grid-lines line {
+      stroke: rgba(74, 246, 38, 0.15);
+      stroke-width: 1;
+    }
+
+    .grid-lines line.selected-link {
+      stroke: rgba(74, 246, 38, 0.35);
+      stroke-width: 1.5;
+    }
+
+    .grid {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-columns: repeat(var(--cols, 8), 1fr);
+      grid-template-rows: repeat(var(--rows, 6), 1fr);
+      gap: 2px;
+      padding: 2px;
+      background: rgba(10, 31, 10, 0.6);
+      z-index: 2;
+    }
+
+    .grid-cell {
+      position: relative;
+      background: var(--grid-cell);
+      border: 1px solid rgba(30, 92, 18, 0.45);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--term-dim);
+      cursor: default;
+      overflow: hidden;
+      transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .grid-cell.empty::after {
+      content: "·";
+      color: rgba(74, 246, 38, 0.18);
+      font-size: 11px;
+      line-height: 1;
+    }
+
+    .grid-cell.has-entity {
+      background:
+        radial-gradient(circle at 50% 35%, rgba(74, 246, 38, 0.12), transparent 65%),
+        var(--grid-node);
+      cursor: pointer;
+      color: var(--term-text);
+    }
+
+    .grid-cell.has-entity:hover {
+      border-color: rgba(74, 246, 38, 0.45);
+      box-shadow: inset 0 0 0 1px rgba(74, 246, 38, 0.15);
+    }
+
+    .grid-cell.selected {
+      border-color: rgba(74, 246, 38, 0.8);
+      box-shadow:
+        0 0 0 1px rgba(74, 246, 38, 0.2),
+        0 0 18px rgba(74, 246, 38, 0.28);
+    }
+
+    .grid-cell.selected .entity-node {
+      animation: entity-pulse 1.2s ease-in-out infinite;
+    }
+
+    @keyframes entity-pulse {
+      0%, 100% { transform: scale(1); filter: drop-shadow(0 0 2px rgba(74, 246, 38, 0.3)); }
+      50% { transform: scale(1.08); filter: drop-shadow(0 0 8px rgba(74, 246, 38, 0.45)); }
+    }
+
+    .entity-node {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      line-height: 1;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .entity-icon {
+      font-size: clamp(14px, 1.4vw, 20px);
+      line-height: 1;
+      filter: saturate(0.9);
+    }
+
+    .entity-label {
+      font-size: 8px;
+      letter-spacing: 0.05em;
+      color: rgba(180, 255, 180, 0.75);
+      text-transform: uppercase;
+    }
+
+    .grid-cell.rippling.goal {
+      box-shadow: 0 0 22px rgba(255, 215, 0, 0.45), inset 0 0 0 1px rgba(255, 215, 0, 0.28);
+      border-color: rgba(255, 215, 0, 0.5);
+    }
+
+    .grid-cell.rippling.obstacle {
+      box-shadow: 0 0 22px rgba(255, 51, 51, 0.45), inset 0 0 0 1px rgba(255, 51, 51, 0.28);
+      border-color: rgba(255, 51, 51, 0.52);
+    }
+
+    .grid-cell.rippling.shift {
+      box-shadow: 0 0 22px rgba(0, 255, 255, 0.4), inset 0 0 0 1px rgba(0, 255, 255, 0.26);
+      border-color: rgba(0, 255, 255, 0.46);
+    }
+
+    .grid-cell.secondary::before {
+      content: "";
+      position: absolute;
+      inset: 2px;
+      border-radius: 4px;
+      background: currentColor;
+      opacity: calc(0.06 + (var(--ripple-intensity, 0.4) * 0.15));
+      pointer-events: none;
+    }
+
+    .grid-cell.goal { color: var(--term-gold); }
+    .grid-cell.obstacle { color: var(--term-alert); }
+    .grid-cell.shift { color: var(--term-cyan); }
+
+    .ripple-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .ripple-ring {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      border: 2px solid currentColor;
+      transform: translate(-50%, -50%);
+      opacity: 0.95;
+      animation: ripple-expand calc(700ms / var(--ripple-speed)) ease-out forwards;
+      filter: drop-shadow(0 0 6px currentColor);
+    }
+
+    .ripple-ring.secondary {
+      border-style: dotted;
+      animation-duration: calc(540ms / var(--ripple-speed));
+      opacity: 0.65;
+    }
+
+    @keyframes ripple-expand {
+      0%   { transform: translate(-50%, -50%) scale(0.4); opacity: 1; }
+      75%  { opacity: 0.35; }
+      100% { transform: translate(-50%, -50%) scale(7.2); opacity: 0; }
+    }
+
+    .vector-panel {
+      border-top: var(--border);
+      padding: 10px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .vector-btn {
+      border: 1px solid rgba(74, 246, 38, 0.25);
+      background: rgba(7, 21, 7, 0.95);
+      color: var(--term-text);
+      border-radius: 8px;
+      padding: 10px 8px;
+      cursor: pointer;
+      display: grid;
+      gap: 2px;
+      text-align: left;
+      transition: 0.15s ease;
+      min-height: 64px;
+    }
+
+    .vector-btn span {
+      font-size: 10px;
+      color: #a0c79b;
+      letter-spacing: 0.08em;
+    }
+
+    .vector-btn strong {
+      font-size: 13px;
+      letter-spacing: 0.12em;
+    }
+
+    .vector-btn[data-vector="GOAL"] strong { color: var(--term-gold); }
+    .vector-btn[data-vector="OBSTACLE"] strong { color: var(--term-alert); }
+    .vector-btn[data-vector="SHIFT"] strong { color: var(--term-cyan); }
+
+    .vector-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.24);
+      border-color: rgba(74, 246, 38, 0.45);
+    }
+
+    .vector-btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
+    .controls-row {
+      border-top: var(--border);
+      padding: 10px;
+      display: grid;
+      gap: 10px;
+      align-items: center;
+      grid-template-columns: 1fr auto;
+    }
+
+    .autoplay-block {
+      display: grid;
+      gap: 6px;
+    }
+
+    .autoplay-meta {
+      font-size: 11px;
+      color: #9ccc92;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .control-inline {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .control-inline label {
+      color: var(--term-muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    input[type="range"] {
+      width: 120px;
+      accent-color: var(--term-text);
+      background: transparent;
+    }
+
+    .entity-panel,
+    .world-panel,
+    .latent-panel,
+    .audit-panel {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      min-height: 0;
+    }
+
+    .entity-list,
+    .audit-list {
+      padding: 8px;
+      overflow: auto;
+      min-height: 0;
+    }
+
+    .entity-item {
+      width: 100%;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 8px;
+      align-items: center;
+      border: var(--border);
+      border-radius: 8px;
+      background: #071507;
+      padding: 8px;
+      margin-bottom: 7px;
+      color: #aee8a6;
+      cursor: pointer;
+      text-align: left;
+      transition: 0.15s ease;
+    }
+
+    .entity-item:hover {
+      border-color: rgba(74, 246, 38, 0.4);
+      background: rgba(74, 246, 38, 0.04);
+    }
+
+    .entity-item.selected {
+      border-color: rgba(74, 246, 38, 0.75);
+      box-shadow: 0 0 0 1px rgba(74, 246, 38, 0.18), 0 0 18px rgba(74, 246, 38, 0.18);
+      background:
+        linear-gradient(180deg, rgba(74, 246, 38, 0.08), rgba(74, 246, 38, 0.03)),
+        #071507;
+    }
+
+    .entity-item .icon {
+      width: 26px;
+      text-align: center;
+      font-size: 18px;
+    }
+
+    .entity-item .meta {
+      min-width: 0;
+      line-height: 1.35;
+    }
+
+    .entity-item .meta strong {
+      display: block;
+      color: #d5ffd2;
+      font-size: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .entity-item .meta span {
+      color: #8cbc85;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .entity-item .index {
+      color: var(--term-muted);
+      font-size: 10px;
+      border: 1px solid rgba(74, 246, 38, 0.2);
+      border-radius: 999px;
+      padding: 2px 6px;
+    }
+
+    .world-panel {
+      grid-template-rows: auto auto minmax(0, 1fr) auto;
+    }
+
+    .world-status {
+      padding: 8px 10px;
+      border-bottom: var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      color: #a7dca1;
+      min-height: 44px;
+    }
+
+    .world-status .mode {
+      border: 1px solid rgba(74, 246, 38, 0.22);
+      border-radius: 999px;
+      padding: 3px 8px;
+      font-size: 11px;
+      color: var(--term-muted);
+    }
+
+    .world-status .mode.live { color: var(--term-text); }
+    .world-status .mode.preview { color: var(--term-cyan); }
+
+    .worldtext {
+      position: relative;
+      padding: 14px 14px 16px;
+      overflow: auto;
+      color: #cef8ca;
+      white-space: normal;
+      min-height: 0;
+      background:
+        linear-gradient(180deg, rgba(74, 246, 38, 0.02), rgba(0, 0, 0, 0) 25%),
+        #050905;
+    }
+
+    .worldtext::before {
+      content: "";
+      position: sticky;
+      top: 0;
+      display: block;
+      height: 1px;
+      box-shadow: 0 0 20px rgba(74, 246, 38, 0.12);
+      pointer-events: none;
+    }
+
+    .worldtext .baseline {
+      margin-bottom: 12px;
+      padding: 10px;
+      border: 1px dashed rgba(74, 246, 38, 0.18);
+      border-radius: 8px;
+      color: #92c38b;
+      background: rgba(74, 246, 38, 0.02);
+    }
+
+    .worldtext .live-copy {
+      margin: 0;
+    }
+
+    .worldtext .entity-inline {
+      border: none;
+      background: rgba(74, 246, 38, 0.1);
+      color: #e6ffe4;
+      cursor: pointer;
+      border-radius: 4px;
+      padding: 0 4px;
+      line-height: 1.4;
+      box-shadow: inset 0 0 0 1px rgba(74, 246, 38, 0.15);
+    }
+
+    .worldtext .entity-inline:hover {
+      background: rgba(74, 246, 38, 0.16);
+    }
+
+    .worldtext .field-index {
+      margin-top: 14px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(74, 246, 38, 0.12);
+      color: #9dcb97;
+      font-size: 12px;
+    }
+
+    .worldtext .field-index strong {
+      color: #ceffca;
+    }
+
+    .world-foot {
+      border-top: var(--border);
+      padding: 8px 10px;
+      color: var(--term-muted);
+      font-size: 11px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .latent-list {
+      padding: 8px;
+      overflow: auto;
+      min-height: 0;
+      display: grid;
+      gap: 8px;
+      align-content: start;
+    }
+
+    .latent-empty {
+      padding: 12px;
+      border: 1px dashed rgba(74, 246, 38, 0.22);
+      border-radius: 8px;
+      color: #8bbd85;
+      background: rgba(74, 246, 38, 0.02);
+    }
+
+    .latent-card {
+      width: 100%;
+      text-align: left;
+      border: 1px solid rgba(74, 246, 38, 0.15);
+      background: #071507;
+      color: #c8f5c3;
+      border-radius: 8px;
+      padding: 10px;
+      cursor: pointer;
+      transition: 0.15s ease;
+      display: grid;
+      gap: 6px;
+    }
+
+    .latent-card:hover {
+      border-color: rgba(74, 246, 38, 0.35);
+      background: rgba(74, 246, 38, 0.03);
+    }
+
+    .latent-card.active-preview {
+      border-color: rgba(0, 255, 255, 0.45);
+      box-shadow: 0 0 0 1px rgba(0, 255, 255, 0.15);
+    }
+
+    .latent-card .latent-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .latent-card .latent-head strong {
+      letter-spacing: 0.1em;
+      font-size: 12px;
+    }
+
+    .latent-card[data-vector="GOAL"] .latent-head strong { color: var(--term-gold); }
+    .latent-card[data-vector="OBSTACLE"] .latent-head strong { color: var(--term-alert); }
+    .latent-card[data-vector="SHIFT"] .latent-head strong { color: var(--term-cyan); }
+
+    .latent-card .latent-hint {
+      color: var(--term-muted);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .latent-card .latent-body {
+      color: #b9eeb3;
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .audit-list {
+      display: grid;
+      gap: 6px;
+      align-content: start;
+    }
+
+    .audit-entry {
+      width: 100%;
+      text-align: left;
+      border: 1px solid rgba(74, 246, 38, 0.12);
+      background: rgba(7, 21, 7, 0.9);
+      color: #c6f5c1;
+      border-radius: 8px;
+      padding: 8px;
+      cursor: pointer;
+      transition: 0.15s ease;
+      display: grid;
+      gap: 4px;
+    }
+
+    .audit-entry:hover {
+      border-color: rgba(74, 246, 38, 0.35);
+      background: rgba(74, 246, 38, 0.03);
+    }
+
+    .audit-entry .row-1 {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      color: #d7ffd3;
+      font-size: 11px;
+    }
+
+    .audit-entry .row-2 {
+      color: #9aca94;
+      font-size: 11px;
+      line-height: 1.4;
+    }
+
+    .audit-entry .vector-tag {
+      font-weight: 700;
+      letter-spacing: 0.08em;
+    }
+
+    .audit-entry .vector-tag.goal { color: var(--term-gold); }
+    .audit-entry .vector-tag.obstacle { color: var(--term-alert); }
+    .audit-entry .vector-tag.shift { color: var(--term-cyan); }
+
+    .audit-empty {
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px dashed rgba(74, 246, 38, 0.22);
+      color: #8bbd85;
+      background: rgba(74, 246, 38, 0.02);
+    }
+
+    .footer-bar {
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      color: var(--term-muted);
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      min-width: 0;
+    }
+
+    .kbd-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: flex-end;
+    }
+
+    .kbd {
+      border: 1px solid rgba(74, 246, 38, 0.2);
+      border-radius: 4px;
+      padding: 2px 6px;
+      color: #d4ffd0;
+      background: rgba(74, 246, 38, 0.03);
+      white-space: nowrap;
+    }
+
+    .muted {
+      color: var(--term-muted);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .repo-launcher {
+      position: fixed;
+      right: max(12px, env(safe-area-inset-right));
+      bottom: max(12px, env(safe-area-inset-bottom));
+      z-index: 85;
+      border: var(--border);
+      background: rgba(7, 17, 7, 0.95);
+      color: var(--term-text);
+      border-radius: 999px;
+      padding: 10px 12px;
+      min-height: 42px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), var(--shadow-glow);
+    }
+
+    .repo-launcher:hover {
+      border-color: rgba(74, 246, 38, 0.35);
+      background: rgba(10, 22, 10, 0.98);
+    }
+
+    .repo-launcher strong {
+      color: #d8ffd4;
+      letter-spacing: 0.12em;
+    }
+
+    .repo-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(2, 6, 2, 0.72);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: max(12px, env(safe-area-inset-top))
+               max(12px, env(safe-area-inset-right))
+               max(12px, env(safe-area-inset-bottom))
+               max(12px, env(safe-area-inset-left));
+    }
+
+    .repo-modal-backdrop.open {
+      display: flex;
+    }
+
+    .repo-modal-shell {
+      width: min(1180px, 100%);
+      max-height: min(88dvh, 880px);
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      overflow: hidden;
+      border-radius: 12px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), var(--shadow-glow);
+    }
+
+    .repo-modal-head {
+      padding: 10px 12px;
+      border-bottom: var(--border);
+      background: rgba(7, 17, 7, 0.96);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .repo-modal-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .repo-modal-title strong {
+      color: #e2ffdf;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      font-size: 12px;
+    }
+
+    .repo-modal-title .muted {
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      color: #9fd49b;
+    }
+
+    .repo-modal-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .repo-modal-btn {
+      border: var(--border);
+      background: rgba(0, 0, 0, 0.45);
+      color: #ecffea;
+      border-radius: 6px;
+      padding: 7px 10px;
+      min-height: 34px;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .repo-modal-btn:hover {
+      border-color: rgba(74, 246, 38, 0.35);
+      background: rgba(74, 246, 38, 0.05);
+    }
+
+    .repo-modal-btn.primary {
+      color: #f1fff1;
+      border-color: rgba(74, 246, 38, 0.3);
+      background: rgba(74, 246, 38, 0.08);
+    }
+
+    .repo-registry-count {
+      color: #c6ffc2;
+      border: 1px solid rgba(74, 246, 38, 0.28);
+      border-radius: 999px;
+      padding: 2px 8px;
+      background: rgba(74, 246, 38, 0.03);
+      white-space: nowrap;
+    }
+
+    .repo-modal-grid {
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(270px, 0.75fr) minmax(420px, 1.25fr);
+      gap: 0;
+    }
+
+    .repo-modal-pane {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: rgba(7, 17, 7, 0.96);
+    }
+
+    .repo-modal-pane + .repo-modal-pane {
+      border-left: var(--border);
+    }
+
+    .repo-pane-head {
+      padding: 10px 12px;
+      border-bottom: var(--border);
+      color: var(--term-muted);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .repo-pane-head strong {
+      color: var(--term-text);
+      letter-spacing: 0.1em;
+    }
+
+    .repo-registry-body,
+    .repo-preview-body {
+      min-height: 0;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 10px;
+      display: grid;
+      gap: 8px;
+      background: rgba(7, 17, 7, 0.96);
+    }
+
+    .repo-registry-body {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 10px;
+    }
+
+    .repo-registry-body::-webkit-scrollbar,
+    .repo-preview-body::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .repo-registry-body::-webkit-scrollbar-track,
+    .repo-preview-body::-webkit-scrollbar-track {
+      background: #050a05;
+    }
+
+    .repo-registry-body::-webkit-scrollbar-thumb,
+    .repo-preview-body::-webkit-scrollbar-thumb {
+      background: #1e5c12;
+    }
+
+    .repo-item {
+      border: var(--border);
+      border-radius: 7px;
+      padding: 8px 9px;
+      background: rgba(74, 246, 38, 0.015);
+      display: grid;
+      gap: 7px;
+    }
+
+    .repo-item.active {
+      border-color: rgba(74, 246, 38, 0.35);
+      background: rgba(74, 246, 38, 0.05);
+      box-shadow: inset 0 0 0 1px rgba(74, 246, 38, 0.06);
+    }
+
+    .repo-channel {
+      display: block;
+    }
+
+    .repo-channel-btn {
+      width: 100%;
+      border: var(--border);
+      border-radius: 7px;
+      background: rgba(5, 11, 5, 0.9);
+      color: #e9ffe6;
+      min-height: 52px;
+      padding: 8px 10px;
+      cursor: pointer;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 10px;
+      align-items: center;
+      text-align: left;
+      font: inherit;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+
+    .repo-channel-btn:hover {
+      border-color: rgba(74, 246, 38, 0.3);
+      background: rgba(74, 246, 38, 0.045);
+    }
+
+    .repo-channel.active .repo-channel-btn {
+      border-color: rgba(74, 246, 38, 0.42);
+      background: rgba(74, 246, 38, 0.09);
+      box-shadow: inset 0 0 0 1px rgba(74, 246, 38, 0.08);
+    }
+
+    .repo-channel-num {
+      min-width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      border: 1px solid rgba(74, 246, 38, 0.24);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 11px;
+      color: #cfffca;
+      background: rgba(74, 246, 38, 0.025);
+    }
+
+    .repo-channel-labels {
+      min-width: 0;
+      display: grid;
+      gap: 2px;
+    }
+
+    .repo-channel-file {
+      color: #f3fff1;
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .repo-channel-title {
+      color: #a9d8a4;
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      text-transform: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-transform: uppercase;
+    }
+
+    .repo-channel-state {
+      color: #bbefb7;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      justify-self: start;
+      grid-column: 2;
+      margin-top: 1px;
+    }
+
+    .repo-channel-state.warn {
+      color: #ffd58f;
+    }
+
+    .repo-item-main {
+      border: none;
+      background: transparent;
+      color: inherit;
+      padding: 0;
+      margin: 0;
+      text-align: left;
+      font: inherit;
+      cursor: pointer;
+      display: grid;
+      gap: 6px;
+    }
+
+    .repo-item-main:disabled {
+      cursor: default;
+      opacity: 0.88;
+    }
+
+    .repo-item-main:disabled:hover .repo-file {
+      color: #d4ffd0;
+      text-decoration: none;
+    }
+
+    .repo-item-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .repo-item-head .repo-file {
+      color: #d4ffd0;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .repo-item-main:hover .repo-file {
+      color: #ffffff;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .repo-title {
+      color: #9dd89a;
+      font-size: 11px;
+      letter-spacing: 0.02em;
+    }
+
+    .repo-desc {
+      color: #a8d8a3;
+      text-transform: none;
+      line-height: 1.4;
+      margin: 0;
+      font-size: 12px;
+    }
+
+    .repo-item-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .repo-item-actions .repo-action {
+      border: var(--border);
+      background: rgba(0, 0, 0, 0.25);
+      color: #c8ffc4;
+      border-radius: 7px;
+      min-height: 36px;
+      padding: 7px 10px;
+      text-decoration: none;
+      font: inherit;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .repo-item-actions .repo-action:hover {
+      border-color: rgba(74, 246, 38, 0.35);
+      background: rgba(74, 246, 38, 0.05);
+      color: #fff;
+    }
+
+    .repo-item-actions .repo-action.ghost {
+      color: #d8f8d4;
+      background: rgba(255,255,255,0.02);
+    }
+
+    .repo-item-actions .repo-action:disabled {
+      opacity: 0.55;
+      cursor: default;
+      color: #9bc297;
+      border-color: rgba(74, 246, 38, 0.12);
+      background: rgba(255,255,255,0.01);
+    }
+
+    .repo-preview-frame {
+      width: 100%;
+      min-height: 360px;
+      border: var(--border);
+      border-radius: 8px;
+      background: #050a05;
+    }
+
+    #repo-preview-meta {
+      gap: 5px;
+      background: rgba(0, 0, 0, 0.28);
+    }
+
+    #repo-preview-meta .repo-title {
+      color: #dfffdc;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    #repo-preview-meta .repo-desc {
+      color: #c7e5c4;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+
+    #repo-preview-meta .repo-item-head {
+      align-items: baseline;
+    }
+
+    #repo-preview-meta .repo-file {
+      color: #ffffff;
+      letter-spacing: 0.08em;
+    }
+
+    #repo-preview-meta .repo-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    #repo-preview-meta .repo-tag {
+      color: #ddffd9;
+      border-color: rgba(74, 246, 38, 0.22);
+      background: rgba(74, 246, 38, 0.035);
+    }
+
+    #repo-preview-meta .repo-tag.warn {
+      color: #ffdca5;
+    }
+
+    .repo-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .repo-tag {
+      border: 1px solid rgba(74, 246, 38, 0.18);
+      border-radius: 999px;
+      padding: 2px 7px;
+      color: #c3ffbe;
+      background: rgba(74, 246, 38, 0.02);
+      font-size: 10px;
+      white-space: nowrap;
+    }
+
+    .repo-tag.warn {
+      color: #ffdca5;
+      border-color: rgba(255, 215, 0, 0.2);
+      background: rgba(255, 215, 0, 0.03);
+    }
+
+    @media (max-width: 1320px) {
+      .layout {
+        grid-template-columns: minmax(320px, 1.2fr) minmax(230px, 0.9fr) minmax(320px, 1.1fr);
+      }
+
+      .stack {
+        grid-template-rows: minmax(0, 1fr);
+      }
+    }
+
+    @media (max-width: 980px) {
+      body {
+        overflow: auto;
+      }
+
+      .app-shell {
+        height: auto;
+        min-height: 100vh;
+      }
+
+      .topbar {
+        grid-template-columns: 1fr;
+      }
+
+      .status-row {
+        justify-content: flex-start;
+      }
+
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .stack {
+        grid-template-rows: minmax(260px, auto) minmax(220px, auto);
+      }
+
+      .grid-stage {
+        min-height: 240px;
+      }
+
+      .controls-row {
+        grid-template-columns: 1fr;
+      }
+
+      .vector-panel {
+        grid-template-columns: 1fr;
+      }
+
+      .footer-bar {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .kbd-list {
+        justify-content: flex-start;
+      }
+
+      .mini-btn, .toggle-btn, .scenario-nav button {
+        min-height: 40px;
+      }
+
+      .vector-btn {
+        min-height: 44px;
+      }
+
+      select,
+      input[type="range"] {
+        min-height: 40px;
+      }
+
+      .repo-launcher {
+        min-height: 46px;
+        padding: 11px 13px;
+      }
+
+      .repo-modal-shell {
+        width: 100%;
+        max-height: min(92dvh, 920px);
+      }
+
+      .repo-modal-grid {
+        grid-template-columns: 1fr;
+        grid-template-rows: minmax(240px, 44vh) minmax(220px, 1fr);
+      }
+
+      .repo-modal-pane + .repo-modal-pane {
+        border-left: none;
+        border-top: var(--border);
+      }
+    }
+
+    @media (max-width: 640px) {
+      .app-shell {
+        gap: 8px;
+      }
+
+      .panel-header,
+      .panel-header strong {
+        letter-spacing: 0.06em;
+      }
+
+      .status-row {
+        gap: 6px;
+      }
+
+      .status-pill {
+        font-size: 10px;
+        padding: 5px 7px;
+      }
+
+      .repo-registry > summary {
+        padding: 11px 12px;
+      }
+
+      .repo-item {
+        padding: 9px;
+      }
+
+      .repo-desc {
+        font-size: 11px;
+      }
+
+      .repo-item-actions .repo-action {
+        min-height: 40px;
+        flex: 1 1 auto;
+        justify-content: center;
+      }
+
+      .repo-preview-frame {
+        min-height: 280px;
+      }
+
+      .repo-modal-actions {
+        margin-left: auto;
+      }
+
+      .repo-modal-actions .repo-modal-btn {
+        min-width: 84px;
+      }
+
+      .repo-modal-title .muted {
+        display: none;
+      }
+
+      .repo-channel-btn {
+        min-height: 56px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="panel topbar">
+      <div class="brand">
+        <div class="brand-title">RIPPLES</div>
+        <div class="brand-sub" id="brand-subtitle">Latent interface for imaginary ecologies. The World Jockey intervenes.</div>
+      </div>
+      <div class="status-row">
+        <div class="status-pill">SCENE <strong id="status-scene">THE_CUPBOARD</strong></div>
+        <div class="status-pill">SELECTED <strong id="status-entity">NONE</strong></div>
+        <div class="status-pill">TICK <strong id="status-tick">0</strong></div>
+        <div class="status-pill">AUTOPLAY <strong id="status-autoplay">OFF</strong></div>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="panel stage-panel">
+        <div class="panel-header">
+          <strong>Grid View</strong>
+          <span class="muted">Stage / Spatial Ecology</span>
+        </div>
+
+        <div class="stage-meta">
+          <div class="scenario-nav">
+            <button type="button" id="scenario-prev" title="Previous scenario (←)">←</button>
+            <button type="button" id="scenario-next" title="Next scenario (→)">→</button>
+          </div>
+          <select id="scenario-select" aria-label="Scenario select"></select>
+          <span class="status-pill" id="autoplay-countdown-pill">NEXT <strong id="autoplay-countdown">--</strong></span>
+          <span class="status-pill">GRID <strong id="grid-dims">8×6</strong></span>
+        </div>
+
+        <div class="scenario-desc" id="scenario-description"></div>
+
+        <div class="grid-stage" id="grid-stage" data-bg="wood-grain">
+          <div class="grid-frame" id="grid-frame" style="--grid-aspect: 8 / 6;">
+            <svg class="grid-lines" id="grid-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div class="grid" id="grid" style="--cols:8; --rows:6;" aria-label="Ecology grid"></div>
+            <div class="ripple-layer" id="ripple-layer" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <div class="vector-panel" id="vector-panel">
+          <button class="vector-btn" data-vector="GOAL" disabled>
+            <span>[G]</span>
+            <strong>GOAL</strong>
+            <span>apply attraction / resource force</span>
+          </button>
+          <button class="vector-btn" data-vector="OBSTACLE" disabled>
+            <span>[O]</span>
+            <strong>OBSTACLE</strong>
+            <span>apply barrier / resistance force</span>
+          </button>
+          <button class="vector-btn" data-vector="SHIFT" disabled>
+            <span>[S]</span>
+            <strong>SHIFT</strong>
+            <span>apply state-change perturbation</span>
+          </button>
+        </div>
+
+        <div class="controls-row">
+          <div class="autoplay-block">
+            <div class="control-inline">
+              <button type="button" class="toggle-btn" id="autoplay-toggle">AUTOPLAY OFF</button>
+              <span class="muted" id="autoplay-label">Ambient behaviors every 3s</span>
+            </div>
+            <div class="autoplay-meta">
+              <span id="autoplay-detail">Press <span class="kbd">Space</span> to toggle autonomous mode.</span>
+              <span id="selected-position">Selected cell: --</span>
+            </div>
+          </div>
+          <div class="control-inline">
+            <label for="ripple-speed">Ripple</label>
+            <input id="ripple-speed" type="range" min="0.5" max="2" step="0.1" value="1">
+            <label for="flicker-intensity">Flicker</label>
+            <input id="flicker-intensity" type="range" min="0" max="0.12" step="0.01" value="0.04">
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel entity-panel">
+        <div class="panel-header">
+          <strong>Entity Pool</strong>
+          <span class="muted">Click or 1-6</span>
+        </div>
+        <div class="entity-list" id="entity-list"></div>
+      </aside>
+
+      <section class="panel world-panel">
+        <div class="panel-header">
+          <strong>Worldtext Viewport</strong>
+          <span class="muted">Perspective-Locked Output</span>
+        </div>
+        <div class="world-status" id="world-status">
+          <span class="mode live" id="world-mode-pill">LIVE</span>
+          <span id="world-source-label">Baseline ecology pressure.</span>
+        </div>
+        <div class="worldtext" id="worldtext"></div>
+        <div class="world-foot">
+          <span id="world-footline">The World Jockey does not narrate. They intervene.</span>
+          <span>Entity names in text are clickable.</span>
+        </div>
+      </section>
+
+      <div class="stack">
+        <aside class="panel latent-panel">
+          <div class="panel-header">
+            <strong>Latent Library</strong>
+            <span class="muted">Preview without triggering</span>
+          </div>
+          <div class="latent-list" id="latent-list"></div>
+        </aside>
+
+        <aside class="panel audit-panel">
+          <div class="panel-header">
+            <strong>Audit Log</strong>
+            <div class="control-inline">
+              <button type="button" class="mini-btn" id="replay-last">Replay Last</button>
+              <button type="button" class="mini-btn" id="clear-log">Clear</button>
+            </div>
+          </div>
+          <div class="audit-list" id="audit-list"></div>
+        </aside>
+      </div>
+    </main>
+
+    <footer class="panel footer-bar">
+      <div>World Jockey Workflow: Load scene → Lock perspective → Inject vector → Watch ripple → Mix transitions.</div>
+      <div class="kbd-list">
+        <span class="kbd">G/O/S</span>
+        <span class="kbd">Space</span>
+        <span class="kbd">1-6</span>
+        <span class="kbd">←/→</span>
+      </div>
+    </footer>
+  </div>
+
+  <button type="button" class="repo-launcher" id="repo-launcher" aria-haspopup="dialog" aria-controls="repo-modal-backdrop">
+    <strong>OPS PANEL</strong>
+    <span class="repo-registry-count" id="repo-registry-count">0 / 0 HTML files</span>
+  </button>
+
+  <div class="repo-modal-backdrop" id="repo-modal-backdrop" aria-hidden="true">
+    <section class="panel repo-modal-shell" role="dialog" aria-modal="true" aria-labelledby="repo-modal-title">
+      <div class="repo-modal-head">
+        <div class="repo-modal-title">
+          <strong id="repo-modal-title">HTML OPS PANEL</strong>
+          <span class="muted">Channels · Monitor · Launch</span>
+        </div>
+        <div class="repo-modal-actions">
+          <button type="button" class="repo-modal-btn primary" id="repo-modal-close">Close</button>
+        </div>
+      </div>
+
+      <div class="repo-modal-grid">
+        <div class="repo-modal-pane">
+          <div class="repo-pane-head">
+            <strong>Channels</strong>
+            <span class="muted">Tap = monitor</span>
+          </div>
+          <div class="repo-registry-body" id="repo-registry-body" aria-label="Repository HTML file registry"></div>
+        </div>
+
+        <div class="repo-modal-pane">
+          <div class="repo-pane-head">
+            <strong>Monitor</strong>
+            <div class="repo-item-actions">
+              <a href="rs2.html" class="repo-action ghost" id="repo-preview-open" target="_blank" rel="noopener noreferrer">Launch ↗</a>
+            </div>
+          </div>
+          <div class="repo-preview-body">
+            <div class="repo-item" id="repo-preview-meta">
+              <div class="repo-item-head">
+                <span class="repo-file" id="repo-preview-file">rs2.html</span>
+                <span class="repo-title" id="repo-preview-title">RS2 // Reality Sculptor</span>
+              </div>
+              <p class="repo-desc" id="repo-preview-desc">Select any file in the list to preview it here without leaving the page.</p>
+              <div class="repo-tags" id="repo-preview-tags"></div>
+            </div>
+            <iframe
+              id="repo-preview-frame"
+              class="repo-preview-frame"
+              title="HTML file preview"
+              loading="lazy"
+            ></iframe>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const REPO_DEFAULT_PREVIEW_FILE = "rs2.html";
+    const REPO_HTML_MANIFEST = [
+      {
+        file: "index.html",
+        title: "RIPPLES | Worldtext Generator",
+        description: "Main worldtext/grid interface (this page). Includes the canonical scenario browser, vector injections, latent library, and audit log.",
+        tags: [{ text: "main index" }, { text: "worldtext" }, { text: "grid ecology" }],
+        previewable: false
+      },
+      {
+        file: "rs1.html",
+        title: "Reality Sculptor (RS1 legacy)",
+        description: "Earlier Reality Sculptor UI source kept as an HTML file but still React/JSX-oriented (legacy reference, not the current standalone runtime path).",
+        tags: [{ text: "legacy / jsx", warn: true }, { text: "reference" }]
+      },
+      {
+        file: "rs2.html",
+        title: "RS2 // Reality Sculptor",
+        description: "Standalone RS2 point-first renderer with image-first prompting, vector ripple tracing, and real-provider-only mode (no silent mock fallback).",
+        tags: [{ text: "standalone html" }, { text: "point-first" }, { text: "real-only llm" }]
+      },
+      {
+        file: "rs2-orca.html",
+        title: "RS2-ORCA // Reality Sculptor",
+        description: "Hybrid prototype combining RS2-style visuals with ORCA structural segmentation, ripple queueing, structural ops, and AI_LINK configuration tools.",
+        tags: [{ text: "hybrid" }, { text: "structure ops" }, { text: "ai_link" }]
+      },
+      {
+        file: "orca.html",
+        title: "Reality Sculptor :: Pure HTML",
+        description: "Primary ORCA pure-HTML structural/proof engine with ripple materialization, structural management, and prompt/style lab tooling.",
+        tags: [{ text: "orca" }, { text: "pure html" }, { text: "structural index" }]
+      },
+      {
+        file: "orca-08.html",
+        title: "RIPPLES OS [v8.1 - Hybrid Stable]",
+        description: "Older RIPPLES OS hybrid build preserved in the repo as a historical/experimental branch of the interface and engine direction.",
+        tags: [{ text: "legacy build", warn: true }, { text: "ripple os" }]
+      },
+      {
+        file: "ort.html",
+        title: "RIPPLES v12.0 // OMNISCIENCE",
+        description: "Operator deck / neuro-link interface with manual LLM configuration and control-plane style interactions for linked RIPPLES systems.",
+        tags: [{ text: "operator console" }, { text: "neuro-link" }, { text: "llm config" }]
+      },
+      {
+        file: "moss.html",
+        title: "ORCA // MOSS_MONITOR_V16",
+        description: "Substrate / semantic patch monitor with ripple propagation and semantic field rendering, often paired with ORCA-style macro structures.",
+        tags: [{ text: "moss" }, { text: "substrate" }, { text: "semantic patches" }]
+      },
+      {
+        file: "world-engine.html",
+        title: "RIPPLES: Clear-Sight Performance Engine",
+        description: "Performance/narrator-oriented engine page with AI_LINK routing for OpenAI/Gemini/local and a causal record workflow.",
+        tags: [{ text: "performance engine" }, { text: "narrator" }, { text: "ai_link" }]
+      }
+    ];
+
+    const REPO_OPS_PROFILE = {
+      "index.html": { channel: "WORLDTEXT", mode: "main", runtime: "html", ai: 1, note: "control + scenario board" },
+      "rs1.html": { channel: "SCULPT_RS1", mode: "legacy", runtime: "jsx", ai: 2, note: "legacy visual reference" },
+      "rs2.html": { channel: "SCULPT_RS2", mode: "prod", runtime: "html", ai: 2, note: "point-first real model" },
+      "rs2-orca.html": { channel: "SCULPT_HYB", mode: "hybrid", runtime: "html", ai: 2, note: "rs2 + orca ops" },
+      "orca.html": { channel: "ORCA_CORE", mode: "ops", runtime: "html", ai: 2, note: "structural + ripple ops" },
+      "orca-08.html": { channel: "ORCA_08", mode: "legacy", runtime: "html", ai: 1, note: "older hybrid branch" },
+      "ort.html": { channel: "ORT_DECK", mode: "control", runtime: "react", ai: 2, note: "operator + neuro-link" },
+      "moss.html": { channel: "MOSS_MON", mode: "substrate", runtime: "html", ai: 1, note: "semantic substrate monitor" },
+      "world-engine.html": { channel: "WORLD_ENG", mode: "narrator", runtime: "html", ai: 2, note: "narrator / causal record" }
+    };
+
+    function getRepoOpsProfile(entry) {
+      const base = REPO_OPS_PROFILE[entry.file] || { channel: entry.file, mode: "tool", runtime: "html", ai: 1, note: "" };
+      return {
+        channel: base.channel,
+        mode: String(base.mode || "tool").toUpperCase(),
+        runtime: String(base.runtime || "html").toUpperCase(),
+        ai: Math.max(0, Math.min(2, Number(base.ai) || 0)),
+        note: base.note || ""
+      };
+    }
+
+    function aiNeedLabel(ai) {
+      if (ai >= 2) return "AI REQUIRED";
+      if (ai >= 1) return "AI OPTIONAL";
+      return "AI NONE";
+    }
+
+    const VECTORS = {
+      GOAL: { key: "g", short: "G", css: "goal", color: "#ffd700", meaning: "movement toward a resource, target, or desire" },
+      OBSTACLE: { key: "o", short: "O", css: "obstacle", color: "#ff3333", meaning: "encounter with a barrier, threat, or resistance" },
+      SHIFT: { key: "s", short: "S", css: "shift", color: "#00ffff", meaning: "change in state, identity, metabolism, or condition" }
+    };
+
+    const AUTOPLAY_INTERVAL_MS = 3000;
+    const DEFAULT_RIPPLE_MS = 2000;
+
+    const SCENARIO_ORDER = ["cupboard", "abandoned-house", "deep-forest", "urban-jungle"];
+
+    const BASE_SCENARIOS = {
+      "cupboard": {
+        id: "cupboard",
+        name: "THE_CUPBOARD",
+        description: "A closed wooden cabinet. Domestic ecology. Stillness is a pressure system, not an absence.",
+        baseline: "The cupboard space is pressurized by stillness. Wood grain holds old heat in bands. Glass keeps its own cool. Dust suspends itself in patient negotiations with light leaking through the door seam. Every surface waits in a different tempo.",
+        grid: { cols: 8, rows: 6, background: "wood-grain" },
+        theme: {
+          pressure: "domestic stillness",
+          medium: "stale cabinet air and old wood heat",
+          clock: "pipe vibrations and settling fibers",
+          horizon: "the seam of the cupboard door",
+          residue: "sugar film, detergent trace, starch dust"
+        },
+        entities: [
+          { id: "ant", name: "Formicidae Scout", type: "animate", state: "foraging", icon: "🐜", position: { x: 1, y: 2 }, adjacentTo: ["plates", "glass", "shadow"], senses: "chemical gradients, edge heat, surface texture", goalTarget: "a dried sugar ring near the tall glass", obstacleForm: "a slick ceramic wall and detergent bitterness", shiftState: "torpor in cooling air" },
+          { id: "dust-mote", name: "Dust Mote", type: "inanimate", state: "suspended", icon: "✧", position: { x: 0, y: 0 }, adjacentTo: ["light", "shadow"], senses: "air shear, convection drift, electrostatic pull", goalTarget: "the bright shaft where uplift lingers", obstacleForm: "a downdraft reversing the warm ascent", shiftState: "adhesion to glass moisture" },
+          { id: "glass", name: "Tall Glass", type: "inanimate", state: "resting", icon: "🥛", position: { x: 2, y: 4 }, adjacentTo: ["plates", "light", "dust-mote"], senses: "temperature skin, pressure on rim, condensate memory", goalTarget: "retention of the last cool trace on its inner wall", obstacleForm: "ambient warming and cabinet vibration", shiftState: "film-clouding from breathless humidity" },
+          { id: "plates", name: "Plate Stack", type: "inanimate", state: "stacked", icon: "🍽️", position: { x: 4, y: 2 }, adjacentTo: ["ant", "glass", "shadow"], senses: "load distribution, ceramic resonance, micro-slip", goalTarget: "stable compression and balanced weight", obstacleForm: "uneven settling and edge-slip", shiftState: "hairline resonance becoming crack-thought" },
+          { id: "light", name: "Door-Seam Light", type: "abstract", state: "angled", icon: "▰", position: { x: 6, y: 0 }, adjacentTo: ["dust-mote", "shadow", "glass"], senses: "particulate density, interruption, reflection", goalTarget: "passage through the seam and onto glass", obstacleForm: "door shift and object occlusion", shiftState: "dimming into diffuse green-brown" },
+          { id: "shadow", name: "Cabinet Shadow", type: "abstract", state: "held", icon: "◼", position: { x: 6, y: 4 }, adjacentTo: ["light", "plates", "ant"], senses: "absence contours, contrast edges, occlusion fields", goalTarget: "occupation of corners where light thins", obstacleForm: "sudden reflection from glass and plate glaze", shiftState: "depth thickening toward presence" }
+        ],
+        ambientBehaviors: [
+          { entity: "dust-mote", vector: "SHIFT", probability: 0.30 },
+          { entity: "shadow", vector: "GOAL", probability: 0.20 },
+          { entity: "ant", vector: "GOAL", probability: 0.50 }
+        ]
+      },
+      "abandoned-house": {
+        id: "abandoned-house",
+        name: "ABANDONED_HOUSE",
+        description: "Decay and colonization. Wet plaster, broken seams, and slow territorial revision.",
+        baseline: "The house no longer organizes itself around people. Moisture routes attention. Wallpaper loosens its claim. Door hinges speak in iron syllables when wind makes a decision. Mold reads the walls as a map of permission.",
+        grid: { cols: 8, rows: 6, background: "plaster" },
+        theme: {
+          pressure: "rot and infiltration",
+          medium: "wet plaster air and splintered draft",
+          clock: "drips, wind pulses, timber sag",
+          horizon: "the threshold line where outside keeps entering",
+          residue: "paint flakes, spores, rain minerals"
+        },
+        entities: [
+          { id: "raccoon", name: "Raccoon", type: "animate", state: "probing", icon: "🦝", position: { x: 1, y: 4 }, adjacentTo: ["door", "wallpaper", "rain"], senses: "odor maps, paw pressure, dark-edge memory", goalTarget: "a sealed cavity carrying food scent", obstacleForm: "glass shards and collapsing flooring", shiftState: "caution into sudden stillness" },
+          { id: "mold", name: "Mold Colony", type: "animate", state: "blooming", icon: "🟢", position: { x: 3, y: 2 }, adjacentTo: ["wallpaper", "ivy", "rain"], senses: "humidity gradients, cellulose softness, mineral trace", goalTarget: "fresh cellulose behind lifting wallpaper", obstacleForm: "dry air pockets and cold interruptions", shiftState: "sporulation cloud" },
+          { id: "ivy", name: "Ivy Runner", type: "animate", state: "climbing", icon: "🌿", position: { x: 6, y: 3 }, adjacentTo: ["wallpaper", "door", "rain"], senses: "surface grip, light angle, moisture line", goalTarget: "a crack leading to brighter masonry", obstacleForm: "paint skin and rust hooks", shiftState: "tendril thickening into anchor" },
+          { id: "rain", name: "Rain Intrusion", type: "abstract", state: "seeping", icon: "💧", position: { x: 5, y: 0 }, adjacentTo: ["door", "wallpaper", "mold"], senses: "gravity channels, absorbency, temperature contrast", goalTarget: "deeper entry through loosened flashing", obstacleForm: "drainage grooves and dry beams", shiftState: "mist to drip to sheet" },
+          { id: "wallpaper", name: "Wallpaper Skin", type: "inanimate", state: "peeling", icon: "🧻", position: { x: 4, y: 2 }, adjacentTo: ["mold", "ivy", "rain"], senses: "paste failure, wall breath, curl tension", goalTarget: "release from damp plaster in long curls", obstacleForm: "stubborn adhesive islands", shiftState: "surface into habitat" },
+          { id: "door", name: "Warped Door", type: "inanimate", state: "ajar", icon: "🚪", position: { x: 1, y: 1 }, adjacentTo: ["raccoon", "rain", "ivy"], senses: "hinge torque, wind pressure, frame friction", goalTarget: "partial closure against draft", obstacleForm: "swollen wood and twisted frame", shiftState: "hinge scream into hinge silence" }
+        ],
+        ambientBehaviors: [
+          { entity: "rain", vector: "GOAL", probability: 0.35 },
+          { entity: "mold", vector: "SHIFT", probability: 0.40 },
+          { entity: "door", vector: "OBSTACLE", probability: 0.25 }
+        ]
+      },
+      "deep-forest": {
+        id: "deep-forest",
+        name: "DEEP_FOREST",
+        description: "Underground networks and canopy signals. Rooted intelligence, nocturnal movement, fungal translation.",
+        baseline: "Beneath the forest floor, information moves without spectacle. Moisture carries messages. Mycelium braids around root hairs. Deer pressure the leaf litter into temporary roads. Moonlight only touches the upper argument.",
+        grid: { cols: 8, rows: 6, background: "loam" },
+        theme: {
+          pressure: "soil exchange and canopy hush",
+          medium: "loam damp, root exudate, night air",
+          clock: "sap flow, insect intervals, lunar tilt",
+          horizon: "root-depth below and canopy break above",
+          residue: "spores, tannins, crushed leaf oils"
+        },
+        entities: [
+          { id: "mycelium", name: "Mycelium Network", type: "animate", state: "routing", icon: "🍄", position: { x: 2, y: 4 }, adjacentTo: ["seedling", "fallen-oak", "deer"], senses: "moisture conductivity, sugar exchange, substrate density", goalTarget: "a richer root exudate plume near the seedling", obstacleForm: "dry pockets and compacted soil", shiftState: "fruiting impulse" },
+          { id: "deer", name: "Deer", type: "animate", state: "listening", icon: "🦌", position: { x: 1, y: 1 }, adjacentTo: ["seedling", "fallen-oak", "owl"], senses: "hoof resonance, scent drift, ear-angle pressure", goalTarget: "salt trace and tender shoots beyond the oak", obstacleForm: "thorn bramble and predator-silence", shiftState: "freeze to flight threshold" },
+          { id: "owl", name: "Owl", type: "animate", state: "perched", icon: "🦉", position: { x: 6, y: 1 }, adjacentTo: ["moonlight", "deer", "seedling"], senses: "air texture, motion contrast, sonic depth", goalTarget: "a moving warmth beneath leaf noise", obstacleForm: "wind shear and branch sway", shiftState: "stillness becoming descent" },
+          { id: "seedling", name: "Seedling", type: "animate", state: "reaching", icon: "🌱", position: { x: 4, y: 3 }, adjacentTo: ["mycelium", "deer", "moonlight"], senses: "light angle, root moisture, stem tension", goalTarget: "a gap in canopy shade", obstacleForm: "hoof pressure and fungal competition", shiftState: "soft green into lignifying stem" },
+          { id: "fallen-oak", name: "Fallen Oak", type: "inanimate", state: "decaying", icon: "🪵", position: { x: 5, y: 5 }, adjacentTo: ["mycelium", "deer", "moonlight"], senses: "rot channels, insect drilling, moisture retention", goalTarget: "continued transfer into soil and network", obstacleForm: "dry wind and sun exposure", shiftState: "heartwood collapse" },
+          { id: "moonlight", name: "Moonlight", type: "abstract", state: "filtering", icon: "☾", position: { x: 7, y: 0 }, adjacentTo: ["owl", "seedling", "fallen-oak"], senses: "leaf interruption, reflective wetness, cloud veiling", goalTarget: "clear passage to the forest floor gaps", obstacleForm: "cloud cover and dense canopy braid", shiftState: "silver wash into fractured glint" }
+        ],
+        ambientBehaviors: [
+          { entity: "mycelium", vector: "GOAL", probability: 0.35 },
+          { entity: "moonlight", vector: "SHIFT", probability: 0.25 },
+          { entity: "deer", vector: "OBSTACLE", probability: 0.40 }
+        ]
+      },
+      "urban-jungle": {
+        id: "urban-jungle",
+        name: "URBAN_JUNGLE",
+        description: "City as ecology. Runoff, signal timing, scavenging routes, and opportunistic growth.",
+        baseline: "The intersection behaves like a tide pool of engines and weather. Pigeon feet index grit. Rat routes are written in shadow and heat. Graffiti layers dry at different speeds. The traffic light distributes intervals like law.",
+        grid: { cols: 8, rows: 6, background: "concrete" },
+        theme: {
+          pressure: "traffic cycles and runoff accumulation",
+          medium: "oil sheen, hot concrete air, sodium glow",
+          clock: "signal timers, wheel pulses, dripping pipes",
+          horizon: "curb edge, alley throat, reflected sky",
+          residue: "salt, gum sugar, brake dust, paint aerosol"
+        },
+        entities: [
+          { id: "pigeon", name: "Pigeon", type: "animate", state: "scouting", icon: "🕊️", position: { x: 1, y: 1 }, adjacentTo: ["puddle", "traffic-light", "weed"], senses: "crumb vectors, vibration, flock spacing", goalTarget: "a bright crumb field near the curb", obstacleForm: "sudden footfall and horn shock", shiftState: "ground pecking into lift" },
+          { id: "rat", name: "Rat", type: "animate", state: "threading", icon: "🐀", position: { x: 2, y: 4 }, adjacentTo: ["puddle", "graffiti", "weed"], senses: "drain drafts, grease scent, wall warmth", goalTarget: "grease trace behind the food cart line", obstacleForm: "open pavement and headlight sweep", shiftState: "hesitation into sprint" },
+          { id: "graffiti", name: "Graffiti Skin", type: "inanimate", state: "layered", icon: "🎨", position: { x: 5, y: 2 }, adjacentTo: ["traffic-light", "weed", "rat"], senses: "paint curing, wall porosity, aerosol residue", goalTarget: "adhesion across a fresh concrete patch", obstacleForm: "rain wash and flaking substrate", shiftState: "tag into palimpsest" },
+          { id: "traffic-light", name: "Traffic Light", type: "abstract", state: "cycling", icon: "🚦", position: { x: 6, y: 0 }, adjacentTo: ["pigeon", "puddle", "graffiti"], senses: "timer logic, reflected color, lane occupancy", goalTarget: "interval regularity across the intersection", obstacleForm: "sensor lag and human override", shiftState: "signal cadence drift" },
+          { id: "puddle", name: "Puddle", type: "inanimate", state: "collecting", icon: "🫧", position: { x: 4, y: 4 }, adjacentTo: ["pigeon", "rat", "traffic-light"], senses: "surface tension, particulate load, tire pressure waves", goalTarget: "retention in a deeper curb depression", obstacleForm: "sun heat and passing tires", shiftState: "mirror to grit film" },
+          { id: "weed", name: "Sidewalk Weed", type: "animate", state: "wedging", icon: "🌾", position: { x: 7, y: 5 }, adjacentTo: ["pigeon", "rat", "graffiti"], senses: "crack moisture, mineral grit, footfall compression", goalTarget: "deeper root purchase in a widening seam", obstacleForm: "salt burn and shoe shear", shiftState: "soft blade into fibrous stalk" }
+        ],
+        ambientBehaviors: [
+          { entity: "traffic-light", vector: "GOAL", probability: 0.25 },
+          { entity: "rat", vector: "OBSTACLE", probability: 0.35 },
+          { entity: "puddle", vector: "SHIFT", probability: 0.40 }
+        ]
+      }
+    };
+
+    const state = {
+      currentScenario: "cupboard",
+      selectedEntity: null,
+      tick: 0,
+      isAutoplay: false,
+      auditLog: [],
+      gridState: { cells: [], entityPositions: {} },
+      activeRipples: [],
+      preview: null,
+      worldtext: "",
+      lastRipple: null,
+      autoplayIntervalId: null,
+      autoplayCountdownId: null,
+      nextAutoplayAt: null,
+      pendingTimeouts: [],
+      repoModalOpen: false,
+      repoPreviewFile: REPO_DEFAULT_PREVIEW_FILE,
+      performance: {
+        rippleSpeed: 1,
+        flickerIntensity: 0.04
+      }
+    };
+
+    const els = {};
+
+    function init() {
+      cacheElements();
+      initRepoLibraryUI();
+      hydrateAllScenarios();
+      bindEvents();
+      populateScenarioSelect();
+      changeScenario(state.currentScenario);
+      renderAll();
+    }
+
+    function cacheElements() {
+      Object.assign(els, {
+        scenarioSelect: document.getElementById("scenario-select"),
+        scenarioPrev: document.getElementById("scenario-prev"),
+        scenarioNext: document.getElementById("scenario-next"),
+        scenarioDescription: document.getElementById("scenario-description"),
+        gridStage: document.getElementById("grid-stage"),
+        gridFrame: document.getElementById("grid-frame"),
+        grid: document.getElementById("grid"),
+        gridLines: document.getElementById("grid-lines"),
+        rippleLayer: document.getElementById("ripple-layer"),
+        gridDims: document.getElementById("grid-dims"),
+        entityList: document.getElementById("entity-list"),
+        vectorPanel: document.getElementById("vector-panel"),
+        latentList: document.getElementById("latent-list"),
+        auditList: document.getElementById("audit-list"),
+        worldtext: document.getElementById("worldtext"),
+        worldModePill: document.getElementById("world-mode-pill"),
+        worldSourceLabel: document.getElementById("world-source-label"),
+        worldFootline: document.getElementById("world-footline"),
+        statusScene: document.getElementById("status-scene"),
+        statusEntity: document.getElementById("status-entity"),
+        statusTick: document.getElementById("status-tick"),
+        statusAutoplay: document.getElementById("status-autoplay"),
+        autoplayToggle: document.getElementById("autoplay-toggle"),
+        autoplayCountdown: document.getElementById("autoplay-countdown"),
+        autoplayCountdownPill: document.getElementById("autoplay-countdown-pill"),
+        autoplayLabel: document.getElementById("autoplay-label"),
+        autoplayDetail: document.getElementById("autoplay-detail"),
+        selectedPosition: document.getElementById("selected-position"),
+        rippleSpeed: document.getElementById("ripple-speed"),
+        flickerIntensity: document.getElementById("flicker-intensity"),
+        replayLast: document.getElementById("replay-last"),
+        clearLog: document.getElementById("clear-log"),
+        brandSubtitle: document.getElementById("brand-subtitle"),
+        repoLauncher: document.getElementById("repo-launcher"),
+        repoModalBackdrop: document.getElementById("repo-modal-backdrop"),
+        repoModalClose: document.getElementById("repo-modal-close"),
+        repoRegistryCount: document.getElementById("repo-registry-count"),
+        repoRegistryBody: document.getElementById("repo-registry-body"),
+        repoPreviewFrame: document.getElementById("repo-preview-frame"),
+        repoPreviewFile: document.getElementById("repo-preview-file"),
+        repoPreviewTitle: document.getElementById("repo-preview-title"),
+        repoPreviewDesc: document.getElementById("repo-preview-desc"),
+        repoPreviewTags: document.getElementById("repo-preview-tags"),
+        repoPreviewOpen: document.getElementById("repo-preview-open")
+      });
+    }
+
+    function getRepoEntry(file) {
+      return REPO_HTML_MANIFEST.find((entry) => entry.file === file) || null;
+    }
+
+    function getDefaultRepoPreviewEntry() {
+      return getRepoEntry(REPO_DEFAULT_PREVIEW_FILE) ||
+        REPO_HTML_MANIFEST.find((entry) => entry.previewable !== false) ||
+        REPO_HTML_MANIFEST[0] ||
+        null;
+    }
+
+    function ensureRepoPreviewSelection() {
+      const current = getRepoEntry(state.repoPreviewFile);
+      if (current) return current;
+      const fallback = getDefaultRepoPreviewEntry();
+      state.repoPreviewFile = fallback ? fallback.file : null;
+      return fallback;
+    }
+
+    function renderRepoPreview() {
+      const entry = ensureRepoPreviewSelection();
+      if (!entry || !els.repoPreviewFrame) return;
+      const ops = getRepoOpsProfile(entry);
+
+      if (els.repoPreviewFile) els.repoPreviewFile.textContent = entry.file;
+      if (els.repoPreviewTitle) {
+        els.repoPreviewTitle.textContent = `${ops.channel} · ${ops.mode} · RT:${ops.runtime} · AI${ops.ai}`;
+      }
+      if (els.repoPreviewDesc) {
+        const summary = ops.note ? `${ops.note}. ${entry.description}` : entry.description;
+        els.repoPreviewDesc.textContent = entry.previewable === false
+          ? `${summary} Monitor disabled for this page to avoid recursive previewing. Use Launch ↗ instead.`
+          : summary;
+      }
+
+      if (els.repoPreviewTags) {
+        els.repoPreviewTags.innerHTML = "";
+        const chips = [
+          { text: `CH ${ops.channel}` },
+          { text: `MODE ${ops.mode}` },
+          { text: `RT ${ops.runtime}` },
+          { text: aiNeedLabel(ops.ai), warn: ops.ai >= 2 }
+        ];
+        if (entry.previewable === false) {
+          chips.push({ text: "OPEN ONLY", warn: true });
+        } else {
+          chips.push({ text: "MONITOR OK" });
+        }
+        chips.forEach((chipData) => {
+          const chip = document.createElement("span");
+          chip.className = "repo-tag" + (chipData.warn ? " warn" : "");
+          chip.textContent = chipData.text;
+          els.repoPreviewTags.appendChild(chip);
+        });
+        els.repoPreviewTags.hidden = false;
+      }
+
+      if (els.repoPreviewOpen) {
+        els.repoPreviewOpen.href = entry.file;
+        els.repoPreviewOpen.setAttribute("aria-label", `Open ${entry.file} in new tab`);
+      }
+
+      if (entry.previewable === false) {
+        els.repoPreviewFrame.src = "about:blank";
+        els.repoPreviewFrame.setAttribute("aria-hidden", "true");
+      } else {
+        els.repoPreviewFrame.removeAttribute("aria-hidden");
+        if (els.repoPreviewFrame.dataset.file !== entry.file) {
+          els.repoPreviewFrame.dataset.file = entry.file;
+          els.repoPreviewFrame.src = entry.file;
+        }
+      }
+    }
+
+    function renderRepoRegistry() {
+      if (!els.repoRegistryBody || !els.repoRegistryCount) return;
+
+      els.repoRegistryCount.textContent = `${REPO_HTML_MANIFEST.length} CH`;
+      els.repoRegistryBody.innerHTML = "";
+
+      const frag = document.createDocumentFragment();
+      REPO_HTML_MANIFEST.forEach((entry, index) => {
+        const ops = getRepoOpsProfile(entry);
+        const item = document.createElement("div");
+        item.className = "repo-channel" + (state.repoPreviewFile === entry.file ? " active" : "");
+        item.dataset.file = entry.file;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "repo-channel-btn";
+        btn.dataset.repoAction = "preview";
+        btn.dataset.file = entry.file;
+        btn.title = entry.previewable === false
+          ? `Select ${entry.file} (open-only; preview pane will show details)`
+          : `Preview ${entry.file}`;
+
+        const num = document.createElement("span");
+        num.className = "repo-channel-num";
+        num.textContent = String(index + 1).padStart(2, "0");
+
+        const labels = document.createElement("span");
+        labels.className = "repo-channel-labels";
+
+        const file = document.createElement("span");
+        file.className = "repo-channel-file";
+        file.textContent = entry.file;
+
+        const title = document.createElement("span");
+        title.className = "repo-channel-title";
+        title.textContent = `${ops.channel} · ${ops.mode} · RT:${ops.runtime} · AI${ops.ai}`;
+
+        labels.appendChild(file);
+        labels.appendChild(title);
+
+        btn.appendChild(num);
+        btn.appendChild(labels);
+        if (entry.previewable === false) {
+          const stateChip = document.createElement("span");
+          stateChip.className = "repo-channel-state warn";
+          stateChip.textContent = "open only";
+          labels.appendChild(stateChip);
+        }
+        item.appendChild(btn);
+        frag.appendChild(item);
+      });
+
+      els.repoRegistryBody.appendChild(frag);
+    }
+
+    function setRepoModalOpen(nextOpen) {
+      const open = !!nextOpen;
+      state.repoModalOpen = open;
+      if (!els.repoModalBackdrop) return;
+      els.repoModalBackdrop.classList.toggle("open", open);
+      els.repoModalBackdrop.setAttribute("aria-hidden", open ? "false" : "true");
+      if (open) {
+        renderRepoRegistry();
+        renderRepoPreview();
+        if (els.repoModalClose) els.repoModalClose.focus({ preventScroll: true });
+      } else if (els.repoLauncher) {
+        els.repoLauncher.focus({ preventScroll: true });
+      }
+    }
+
+    function openRepoModal() {
+      setRepoModalOpen(true);
+    }
+
+    function closeRepoModal() {
+      setRepoModalOpen(false);
+    }
+
+    function selectRepoPreview(file, options = {}) {
+      const entry = getRepoEntry(file);
+      if (!entry) return;
+      if (entry.previewable === false && !options.allowOpenOnlySelection) return;
+      state.repoPreviewFile = entry.file;
+      renderRepoRegistry();
+      renderRepoPreview();
+    }
+
+    function initRepoLibraryUI() {
+      ensureRepoPreviewSelection();
+      renderRepoRegistry();
+      renderRepoPreview();
+      setRepoModalOpen(false);
+    }
+
+    function bindEvents() {
+      els.scenarioSelect.addEventListener("change", (e) => changeScenario(e.target.value));
+      els.scenarioPrev.addEventListener("click", () => cycleScenario(-1));
+      els.scenarioNext.addEventListener("click", () => cycleScenario(1));
+
+      if (els.repoLauncher) {
+        els.repoLauncher.addEventListener("click", () => openRepoModal());
+      }
+      if (els.repoModalClose) {
+        els.repoModalClose.addEventListener("click", () => {
+          closeRepoModal();
+        });
+      }
+      if (els.repoModalBackdrop) {
+        els.repoModalBackdrop.addEventListener("click", (e) => {
+          if (e.target === els.repoModalBackdrop) {
+            closeRepoModal();
+          }
+        });
+      }
+      if (els.repoRegistryBody) {
+        els.repoRegistryBody.addEventListener("click", (e) => {
+          const previewTrigger = e.target.closest("[data-repo-action='preview']");
+          if (!previewTrigger) return;
+          const file = previewTrigger.dataset.file;
+          if (!file) return;
+          selectRepoPreview(file, { allowOpenOnlySelection: true });
+        });
+      }
+
+      els.vectorPanel.addEventListener("click", (e) => {
+        const btn = e.target.closest(".vector-btn");
+        if (!btn || btn.disabled) return;
+        triggerRipple(btn.dataset.vector);
+      });
+
+      els.entityList.addEventListener("click", (e) => {
+        const btn = e.target.closest(".entity-item");
+        if (!btn) return;
+        selectEntity(btn.dataset.entityId, { source: "pool" });
+      });
+
+      els.grid.addEventListener("click", (e) => {
+        const cell = e.target.closest(".grid-cell");
+        if (!cell) return;
+        const entityId = cell.dataset.entityId;
+        if (!entityId) return;
+        selectEntity(entityId, { source: "grid" });
+      });
+
+      els.latentList.addEventListener("click", (e) => {
+        const card = e.target.closest(".latent-card");
+        if (!card) return;
+        previewLatent(card.dataset.entityId, card.dataset.vector);
+      });
+
+      els.auditList.addEventListener("click", (e) => {
+        const entry = e.target.closest(".audit-entry");
+        if (!entry) return;
+        const index = Number(entry.dataset.index);
+        const item = state.auditLog[index];
+        if (!item) return;
+        if (item.scenarioId !== state.currentScenario) {
+          changeScenario(item.scenarioId, { preserveSelection: false });
+        }
+        selectEntity(item.entityId, { source: "audit" });
+        triggerRipple(item.vector, { replay: true, replayOriginTick: item.tick });
+      });
+
+      els.worldtext.addEventListener("click", (e) => {
+        const inline = e.target.closest(".entity-inline");
+        if (!inline) return;
+        selectEntity(inline.dataset.entityId, { source: "worldtext" });
+      });
+
+      els.autoplayToggle.addEventListener("click", toggleAutoplay);
+      els.replayLast.addEventListener("click", replayLast);
+      els.clearLog.addEventListener("click", clearAuditLog);
+
+      els.rippleSpeed.addEventListener("input", (e) => {
+        state.performance.rippleSpeed = Number(e.target.value);
+        document.documentElement.style.setProperty("--ripple-speed", String(state.performance.rippleSpeed));
+      });
+
+      els.flickerIntensity.addEventListener("input", (e) => {
+        state.performance.flickerIntensity = Number(e.target.value);
+        document.documentElement.style.setProperty("--flicker-opacity", String(state.performance.flickerIntensity));
+      });
+
+      document.addEventListener("keydown", onKeydown);
+    }
+
+    function onKeydown(e) {
+      if (state.repoModalOpen) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          closeRepoModal();
+        }
+        return;
+      }
+
+      if (isTypingTarget(e.target)) return;
+
+      const key = e.key;
+      const lower = key.toLowerCase();
+
+      if (key === " " || key === "Spacebar") {
+        e.preventDefault();
+        toggleAutoplay();
+        return;
+      }
+
+      if (key === "ArrowLeft") {
+        e.preventDefault();
+        cycleScenario(-1);
+        return;
+      }
+
+      if (key === "ArrowRight") {
+        e.preventDefault();
+        cycleScenario(1);
+        return;
+      }
+
+      if (["g", "o", "s"].includes(lower)) {
+        const vector = lower === "g" ? "GOAL" : lower === "o" ? "OBSTACLE" : "SHIFT";
+        if (state.selectedEntity) {
+          e.preventDefault();
+          triggerRipple(vector);
+        }
+        return;
+      }
+
+      if (/^[1-6]$/.test(key)) {
+        const scenario = getCurrentScenario();
+        const idx = Number(key) - 1;
+        const entity = scenario.entities[idx];
+        if (entity) {
+          e.preventDefault();
+          selectEntity(entity.id, { source: "keyboard" });
+        }
+      }
+    }
+
+    function isTypingTarget(target) {
+      if (!target) return false;
+      const tag = target.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+    }
+
+    function hydrateAllScenarios() {
+      for (const id of Object.keys(BASE_SCENARIOS)) {
+        const scenario = BASE_SCENARIOS[id];
+        scenario.entityMap = Object.fromEntries(scenario.entities.map((entity) => [entity.id, entity]));
+        scenario.adjacencyRules = Object.fromEntries(
+          scenario.entities.map((entity) => [entity.id, Array.from(new Set(entity.adjacentTo || []))])
+        );
+        scenario.latent = generateScenarioLatent(scenario);
+      }
+      applyCanonicalOverrides();
+    }
+
+    function generateScenarioLatent(scenario) {
+      const latent = {};
+      scenario.entities.forEach((entity) => {
+        latent[entity.id] = {
+          GOAL: buildWorldtext(scenario, entity, "GOAL"),
+          OBSTACLE: buildWorldtext(scenario, entity, "OBSTACLE"),
+          SHIFT: buildWorldtext(scenario, entity, "SHIFT")
+        };
+      });
+      return latent;
+    }
+
+    function applyCanonicalOverrides() {
+      const cupboard = BASE_SCENARIOS["cupboard"];
+      if (!cupboard) return;
+      cupboard.latent["ant"].GOAL =
+        "Formicidae Scout: I abandon the boundary cracks and climb the ceramic topography of the Plate Stack. My antennae read gradients rather than images; the cupboard becomes a sugar probability map. A dried sweetness near the Tall Glass feels as if it is calling through residue rather than distance. Cabinet Shadow thickens at the edge of each ascent, but it does not stop me; it sharpens the route. Perhaps desire, at my scale, is simply a stronger chemical contour in stale wood air. I move toward the trace before it becomes only memory.";
+      cupboard.latent["dust-mote"].OBSTACLE =
+        "Dust Mote: A downdraft arrives where uplift had been holding me. The convection line reverses and the bright lane from Door-Seam Light collapses into turbulence. I spiral downward as if the air itself has decided against drift. The Tall Glass rim catches me with a film of moisture; motion becomes adhesion. Cabinet Shadow spreads nearby, not as darkness alone but as a cooler region in which suspension can no longer continue. Perhaps this is what resistance means here: not impact, but the loss of a current.";
+      cupboard.latent["shadow"].SHIFT =
+        "Cabinet Shadow: I deepen as Door-Seam Light thins. What had been a soft gray subtraction becomes a dense shape that seems almost placed. Along the Plate Stack edges I stop behaving like absence and begin to register as a contour with weight. The Formicidae Scout passes through me and changes scale without changing body, which makes me feel, perhaps, more like an instrument than a void. The shift may be perceptual only, but perception is the material available to me. I become darker and therefore more present.";
+    }
+
+    function buildWorldtext(scenario, entity, vector) {
+      const neighbors = (entity.adjacentTo || [])
+        .map((id) => scenario.entityMap[id])
+        .filter(Boolean);
+      const neighborNames = neighbors.slice(0, 2).map((n) => n.name);
+      const neighborPhrase = neighborNames.length
+        ? `Near ${joinNames(neighborNames)}, the field feels altered before anything visibly moves.`
+        : "The field alters before any obvious movement can be measured.";
+
+      const typeSense =
+        entity.type === "animate"
+          ? `I register ${entity.senses} and treat them as orientation rather than scenery.`
+          : entity.type === "inanimate"
+            ? `I do not move by muscle, yet ${entity.senses} makes pressure legible across my surfaces.`
+            : `I exist as relation and contrast; ${entity.senses} tells me where I can persist.`;
+
+      if (vector === "GOAL") {
+        return `${entity.name}: I incline toward ${entity.goalTarget}. ${typeSense} In ${scenario.theme.medium}, pursuit is not a story but a tightening of gradients. ${neighborPhrase} It might be said that ${scenario.theme.pressure} arranges desire here, as if the scene were a scored surface and I were reading its grooves. I continue because the signal grows slightly cleaner with each adjustment.`;
+      }
+
+      if (vector === "OBSTACLE") {
+        return `${entity.name}: I meet ${entity.obstacleForm}. ${typeSense} The route I was using through ${scenario.theme.medium} becomes resistant, as if the environment has changed its grammar mid-gesture. ${neighborPhrase} Perhaps the barrier is external, perhaps it is only the sudden mismatch between my state and the local conditions of ${scenario.theme.pressure}. I hold, reroute, or compress. Even stillness becomes work.`;
+      }
+
+      return `${entity.name}: I enter a shift toward ${entity.shiftState}. ${typeSense} The conditions of ${scenario.theme.pressure} remain, but their meaning changes at my scale. ${neighborPhrase} What counted as boundary begins to behave like medium; what counted as medium begins to feel like instruction. Perhaps this is not transformation but a new reading of the same field, timed to ${scenario.theme.clock}. I continue as if re-tuned rather than replaced.`;
+    }
+
+    function joinNames(names) {
+      if (names.length <= 1) return names[0] || "";
+      if (names.length === 2) return `${names[0]} and ${names[1]}`;
+      return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
+    }
+
+    function populateScenarioSelect() {
+      els.scenarioSelect.innerHTML = "";
+      SCENARIO_ORDER.forEach((id) => {
+        const scenario = BASE_SCENARIOS[id];
+        const option = document.createElement("option");
+        option.value = id;
+        option.textContent = scenario.name;
+        els.scenarioSelect.appendChild(option);
+      });
+    }
+
+    function getCurrentScenario() {
+      return BASE_SCENARIOS[state.currentScenario];
+    }
+
+    function cycleScenario(direction) {
+      const idx = SCENARIO_ORDER.indexOf(state.currentScenario);
+      const nextIdx = (idx + direction + SCENARIO_ORDER.length) % SCENARIO_ORDER.length;
+      changeScenario(SCENARIO_ORDER[nextIdx]);
+    }
+
+    function changeScenario(id, options = {}) {
+      if (!BASE_SCENARIOS[id]) return;
+
+      clearAutoplay();
+      clearPendingTimeouts();
+      clearRippleLayer();
+
+      state.currentScenario = id;
+      state.selectedEntity = options.preserveSelection ? state.selectedEntity : null;
+      state.tick = 0;
+      state.auditLog = [];
+      state.preview = null;
+      state.lastRipple = null;
+      state.activeRipples = [];
+      state.worldtext = getCurrentScenario().baseline;
+
+      if (state.selectedEntity && !getCurrentScenario().entityMap[state.selectedEntity]) {
+        state.selectedEntity = null;
+      }
+
+      buildGridState();
+      els.scenarioSelect.value = id;
+      renderAll();
+    }
+
+    function buildGridState() {
+      const scenario = getCurrentScenario();
+      const { cols, rows } = scenario.grid;
+      const cells = [];
+      const entityPositions = {};
+
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          cells.push({
+            x,
+            y,
+            entityId: null,
+            state: "dormant",
+            rippleIntensity: 0,
+            adjacentTo: [],
+            rippleVector: null,
+            rippleRole: null,
+            rippleToken: null
+          });
+        }
+      }
+
+      scenario.entities.forEach((entity) => {
+        const idx = cellIndex(entity.position.x, entity.position.y, cols);
+        const cell = cells[idx];
+        if (!cell) return;
+        cell.entityId = entity.id;
+        cell.state = "active";
+        cell.adjacentTo = Array.from(new Set(entity.adjacentTo || []));
+        entityPositions[entity.id] = { x: entity.position.x, y: entity.position.y };
+      });
+
+      state.gridState = { cells, entityPositions };
+    }
+
+    function cellIndex(x, y, cols = getCurrentScenario().grid.cols) {
+      return y * cols + x;
+    }
+
+    function renderAll() {
+      renderStatus();
+      renderStageMeta();
+      renderGrid();
+      renderConnections();
+      renderEntityPool();
+      renderVectorButtons();
+      renderWorldtext();
+      renderLatentPanel();
+      renderAuditLog();
+    }
+
+    function renderStatus() {
+      const scenario = getCurrentScenario();
+      const selected = state.selectedEntity ? scenario.entityMap[state.selectedEntity] : null;
+      els.statusScene.textContent = scenario.name;
+      els.statusEntity.textContent = selected ? selected.name.toUpperCase() : "NONE";
+      els.statusTick.textContent = String(state.tick);
+      els.statusAutoplay.textContent = state.isAutoplay ? "ON" : "OFF";
+      els.autoplayToggle.textContent = state.isAutoplay ? "AUTOPLAY ON" : "AUTOPLAY OFF";
+      els.autoplayLabel.textContent = `Ambient behaviors every ${AUTOPLAY_INTERVAL_MS / 1000}s`;
+      els.brandSubtitle.textContent = `${scenario.description} The World Jockey intervenes, then waits for the field to answer.`;
+    }
+
+    function renderStageMeta() {
+      const scenario = getCurrentScenario();
+      els.scenarioDescription.textContent = scenario.description;
+      els.gridDims.textContent = `${scenario.grid.cols}×${scenario.grid.rows}`;
+      els.gridStage.dataset.bg = scenario.grid.background || "";
+      els.gridFrame.style.setProperty("--grid-aspect", `${scenario.grid.cols} / ${scenario.grid.rows}`);
+      els.selectedPosition.textContent = state.selectedEntity
+        ? `Selected cell: ${formatPosition(scenario.entityMap[state.selectedEntity].position)}`
+        : "Selected cell: --";
+      updateAutoplayCountdown();
+    }
+
+    function formatPosition(pos) {
+      return `(${pos.x}, ${pos.y})`;
+    }
+
+    function renderGrid() {
+      const scenario = getCurrentScenario();
+      const { cols, rows } = scenario.grid;
+      const cells = state.gridState.cells;
+      els.grid.style.setProperty("--cols", cols);
+      els.grid.style.setProperty("--rows", rows);
+
+      els.grid.innerHTML = "";
+      cells.forEach((cell) => {
+        const entity = cell.entityId ? scenario.entityMap[cell.entityId] : null;
+        const div = document.createElement("button");
+        div.type = "button";
+        div.className = buildCellClass(cell);
+        div.dataset.x = String(cell.x);
+        div.dataset.y = String(cell.y);
+        if (entity) {
+          div.dataset.entityId = entity.id;
+          div.setAttribute("aria-label", `${entity.name} at ${cell.x},${cell.y}`);
+          div.innerHTML = `
+            <span class="entity-node">
+              <span class="entity-icon">${entity.icon}</span>
+              <span class="entity-label">${entity.id}</span>
+            </span>
+          `;
+        } else {
+          div.setAttribute("aria-label", `Empty cell ${cell.x},${cell.y}`);
+        }
+        if (cell.rippleIntensity) {
+          div.style.setProperty("--ripple-intensity", String(cell.rippleIntensity));
+        }
+        els.grid.appendChild(div);
+      });
+    }
+
+    function buildCellClass(cell) {
+      const cls = ["grid-cell"];
+      if (cell.entityId) cls.push("has-entity");
+      else cls.push("empty");
+      if (cell.entityId && cell.entityId === state.selectedEntity) cls.push("selected");
+      if (cell.state === "rippling") cls.push("rippling");
+      if (cell.rippleVector) cls.push(VECTORS[cell.rippleVector].css);
+      if (cell.rippleRole === "secondary") cls.push("secondary");
+      return cls.join(" ");
+    }
+
+    function renderConnections() {
+      const scenario = getCurrentScenario();
+      const { cols, rows } = scenario.grid;
+      const selected = state.selectedEntity;
+      const drawn = new Set();
+      const lines = [];
+
+      scenario.entities.forEach((entity) => {
+        (entity.adjacentTo || []).forEach((adjId) => {
+          const a = entity.position;
+          const bEntity = scenario.entityMap[adjId];
+          if (!bEntity) return;
+          const b = bEntity.position;
+          const key = [entity.id, adjId].sort().join("|");
+          if (drawn.has(key)) return;
+          drawn.add(key);
+
+          const isSelectedLink = !!selected && (selected === entity.id || selected === adjId);
+          lines.push({
+            x1: ((a.x + 0.5) / cols) * 100,
+            y1: ((a.y + 0.5) / rows) * 100,
+            x2: ((b.x + 0.5) / cols) * 100,
+            y2: ((b.y + 0.5) / rows) * 100,
+            selected: isSelectedLink
+          });
+        });
+      });
+
+      els.gridLines.innerHTML = lines
+        .map((line) =>
+          `<line class="${line.selected ? "selected-link" : ""}" x1="${line.x1}" y1="${line.y1}" x2="${line.x2}" y2="${line.y2}" />`
+        )
+        .join("");
+    }
+
+    function renderEntityPool() {
+      const scenario = getCurrentScenario();
+      els.entityList.innerHTML = "";
+      scenario.entities.forEach((entity, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = `entity-item ${state.selectedEntity === entity.id ? "selected" : ""}`;
+        button.dataset.entityId = entity.id;
+        button.innerHTML = `
+          <span class="icon">${entity.icon}</span>
+          <span class="meta">
+            <strong>${escapeHtml(entity.name)}</strong>
+            <span>${entity.type} / ${entity.state}</span>
+          </span>
+          <span class="index">${index + 1}</span>
+        `;
+        els.entityList.appendChild(button);
+      });
+    }
+
+    function renderVectorButtons() {
+      const disabled = !state.selectedEntity;
+      els.vectorPanel.querySelectorAll(".vector-btn").forEach((btn) => {
+        btn.disabled = disabled;
+      });
+    }
+
+    function renderWorldtext() {
+      const scenario = getCurrentScenario();
+      const activeText = state.preview ? state.preview.description : state.worldtext || scenario.baseline;
+      const activeMode = state.preview ? "preview" : "live";
+
+      els.worldModePill.textContent = state.preview ? `PREVIEW ${state.preview.vector}` : "LIVE";
+      els.worldModePill.className = `mode ${activeMode}`;
+
+      if (state.preview) {
+        const entity = scenario.entityMap[state.preview.entityId];
+        els.worldSourceLabel.textContent = `Previewing ${state.preview.vector} latent for ${entity ? entity.name : state.preview.entityId}.`;
+      } else if (state.lastRipple) {
+        const entity = scenario.entityMap[state.lastRipple.entityId];
+        els.worldSourceLabel.textContent = `${entity ? entity.name : state.lastRipple.entityId} → ${state.lastRipple.vector} (tick ${state.lastRipple.tick})`;
+      } else {
+        els.worldSourceLabel.textContent = "Baseline ecology pressure.";
+      }
+
+      const fieldIndex = scenario.entities.map((entity) => entity.name).join(" • ");
+      const linkedText = linkifyEntityNames(activeText, scenario);
+      const linkedField = linkifyEntityNames(`<strong>Field Index:</strong> ${fieldIndex}`, scenario, true);
+
+      els.worldtext.innerHTML = `
+        <div class="baseline"><strong>Baseline:</strong> ${linkifyEntityNames(scenario.baseline, scenario)}</div>
+        <p class="live-copy">${linkedText}</p>
+        <div class="field-index">${linkedField}</div>
+      `;
+
+      const selected = state.selectedEntity ? scenario.entityMap[state.selectedEntity] : null;
+      els.worldFootline.textContent = selected
+        ? `Locked Perspective: ${selected.name}. Apply a vector to perturb state.`
+        : "No perspective locked. Select an entity from the grid or entity pool.";
+    }
+
+    function renderLatentPanel() {
+      const scenario = getCurrentScenario();
+      els.latentList.innerHTML = "";
+
+      if (!state.selectedEntity) {
+        const div = document.createElement("div");
+        div.className = "latent-empty";
+        div.textContent = "Select an entity to inspect GOAL / OBSTACLE / SHIFT latent descriptions.";
+        els.latentList.appendChild(div);
+        return;
+      }
+
+      const entity = scenario.entityMap[state.selectedEntity];
+      const latent = scenario.latent[entity.id];
+
+      ["GOAL", "OBSTACLE", "SHIFT"].forEach((vector) => {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = `latent-card ${state.preview && state.preview.entityId === entity.id && state.preview.vector === vector ? "active-preview" : ""}`;
+        card.dataset.entityId = entity.id;
+        card.dataset.vector = vector;
+        card.innerHTML = `
+          <div class="latent-head">
+            <strong>${vector}</strong>
+            <span class="latent-hint">click to preview</span>
+          </div>
+          <div class="latent-body">${escapeHtml(latent[vector])}</div>
+        `;
+        els.latentList.appendChild(card);
+      });
+    }
+
+    function renderAuditLog() {
+      els.auditList.innerHTML = "";
+
+      if (!state.auditLog.length) {
+        const empty = document.createElement("div");
+        empty.className = "audit-empty";
+        empty.textContent = "Audit log empty. Trigger a vector to record a ripple event.";
+        els.auditList.appendChild(empty);
+        return;
+      }
+
+      state.auditLog.forEach((entry, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "audit-entry";
+        button.dataset.index = String(index);
+        const vectorClass = VECTORS[entry.vector]?.css || "";
+        button.innerHTML = `
+          <div class="row-1">
+            <span>[${String(entry.tick).padStart(4, "0")}] ${escapeHtml(entry.entityName)}</span>
+            <span>${escapeHtml(entry.time)}</span>
+          </div>
+          <div class="row-2">
+            <span class="vector-tag ${vectorClass}">${entry.vector}</span>
+            <span> → ${escapeHtml(entry.summary)}</span>
+          </div>
+        `;
+        els.auditList.appendChild(button);
+      });
+    }
+
+    function selectEntity(entityId, options = {}) {
+      const scenario = getCurrentScenario();
+      if (!scenario.entityMap[entityId]) return;
+
+      if (state.preview && state.preview.entityId !== entityId) {
+        state.preview = null;
+      }
+
+      state.selectedEntity = entityId;
+      renderStatus();
+      renderStageMeta();
+      renderGrid();
+      renderConnections();
+      renderEntityPool();
+      renderVectorButtons();
+      renderLatentPanel();
+
+      if (!state.preview && options.source) {
+        // Keep viewport stable, but update status/footer and clickable names.
+        renderWorldtext();
+      }
+    }
+
+    function previewLatent(entityId, vector) {
+      const scenario = getCurrentScenario();
+      const entity = scenario.entityMap[entityId];
+      if (!entity) return;
+
+      state.preview = {
+        entityId,
+        vector,
+        description: scenario.latent[entityId][vector]
+      };
+      if (state.selectedEntity !== entityId) {
+        state.selectedEntity = entityId;
+      }
+      renderStatus();
+      renderStageMeta();
+      renderGrid();
+      renderConnections();
+      renderEntityPool();
+      renderVectorButtons();
+      renderLatentPanel();
+      renderWorldtext();
+    }
+
+    function clearPreview() {
+      if (!state.preview) return;
+      state.preview = null;
+      renderLatentPanel();
+      renderWorldtext();
+    }
+
+    function triggerRipple(vector, options = {}) {
+      const scenario = getCurrentScenario();
+      if (!state.selectedEntity) return;
+      const entity = scenario.entityMap[state.selectedEntity];
+      if (!entity || !scenario.latent[entity.id]?.[vector]) return;
+
+      clearPreview();
+
+      const description = scenario.latent[entity.id][vector];
+      const currentTick = state.tick;
+      const duration = Math.round(DEFAULT_RIPPLE_MS / Math.max(0.5, state.performance.rippleSpeed));
+      const startTime = performance.now();
+
+      state.worldtext = description;
+      state.lastRipple = { entityId: entity.id, vector, tick: currentTick };
+      state.activeRipples.push({ entityId: entity.id, vector, startTime, duration });
+
+      setCellRipple(entity.id, vector, 1, "primary", duration);
+      spawnRippleRing(entity.position, vector, false);
+
+      const neighbors = Array.from(new Set(entity.adjacentTo || []))
+        .map((id) => scenario.entityMap[id])
+        .filter(Boolean);
+
+      neighbors.forEach((neighbor, i) => {
+        schedule(() => {
+          setCellRipple(neighbor.id, vector, 0.5, "secondary", Math.max(500, Math.round(duration * 0.55)));
+          spawnRippleRing(neighbor.position, vector, true);
+        }, Math.round((200 + i * 100) / Math.max(0.5, state.performance.rippleSpeed)));
+      });
+
+      schedule(() => {
+        state.activeRipples = state.activeRipples.filter((r) => !(r.entityId === entity.id && r.vector === vector && r.startTime === startTime));
+      }, duration + 100);
+
+      const entry = {
+        tick: currentTick,
+        scenarioId: scenario.id,
+        scenarioName: scenario.name,
+        entityId: entity.id,
+        entityName: entity.name,
+        vector,
+        description,
+        summary: summarize(description),
+        time: new Date().toLocaleTimeString(),
+        replay: !!options.replay,
+        replayOriginTick: options.replayOriginTick ?? null
+      };
+      state.auditLog.unshift(entry);
+      state.tick += 1;
+
+      renderStatus();
+      renderStageMeta();
+      renderGrid();
+      renderConnections();
+      renderEntityPool();
+      renderVectorButtons();
+      renderWorldtext();
+      renderLatentPanel();
+      renderAuditLog();
+    }
+
+    function setCellRipple(entityId, vector, intensity, role, durationMs) {
+      const pos = state.gridState.entityPositions[entityId];
+      if (!pos) return;
+      const scenario = getCurrentScenario();
+      const idx = cellIndex(pos.x, pos.y, scenario.grid.cols);
+      const cell = state.gridState.cells[idx];
+      if (!cell) return;
+
+      const token = `${Date.now()}-${Math.random()}`;
+      cell.state = "rippling";
+      cell.rippleIntensity = intensity;
+      cell.rippleVector = vector;
+      cell.rippleRole = role;
+      cell.rippleToken = token;
+      renderGrid();
+
+      schedule(() => {
+        if (cell.rippleToken !== token) return;
+        cell.state = cell.entityId ? "active" : "dormant";
+        cell.rippleIntensity = 0;
+        cell.rippleVector = null;
+        cell.rippleRole = null;
+        cell.rippleToken = null;
+        renderGrid();
+      }, durationMs);
+    }
+
+    function spawnRippleRing(position, vector, secondary) {
+      const scenario = getCurrentScenario();
+      const ring = document.createElement("div");
+      ring.className = `ripple-ring ${secondary ? "secondary" : ""}`;
+      ring.style.color = VECTORS[vector].color;
+      ring.style.left = `${((position.x + 0.5) / scenario.grid.cols) * 100}%`;
+      ring.style.top = `${((position.y + 0.5) / scenario.grid.rows) * 100}%`;
+      els.rippleLayer.appendChild(ring);
+      const duration = Math.round((secondary ? 700 : 900) / Math.max(0.5, state.performance.rippleSpeed));
+      const timeout = setTimeout(() => ring.remove(), duration + 60);
+      state.pendingTimeouts.push(timeout);
+    }
+
+    function schedule(fn, ms) {
+      const timeout = setTimeout(() => {
+        state.pendingTimeouts = state.pendingTimeouts.filter((id) => id !== timeout);
+        fn();
+      }, ms);
+      state.pendingTimeouts.push(timeout);
+      return timeout;
+    }
+
+    function clearPendingTimeouts() {
+      state.pendingTimeouts.forEach((id) => clearTimeout(id));
+      state.pendingTimeouts = [];
+      state.gridState.cells.forEach((cell) => {
+        cell.state = cell.entityId ? "active" : "dormant";
+        cell.rippleIntensity = 0;
+        cell.rippleVector = null;
+        cell.rippleRole = null;
+        cell.rippleToken = null;
+      });
+    }
+
+    function clearRippleLayer() {
+      els.rippleLayer.innerHTML = "";
+      state.activeRipples = [];
+    }
+
+    function summarize(text) {
+      const clean = text.replace(/\s+/g, " ").trim();
+      return clean.length > 88 ? clean.slice(0, 85) + "..." : clean;
+    }
+
+    function replayLast() {
+      const latest = state.auditLog[0];
+      if (!latest) return;
+      if (latest.scenarioId !== state.currentScenario) {
+        changeScenario(latest.scenarioId);
+      }
+      selectEntity(latest.entityId, { source: "replay" });
+      triggerRipple(latest.vector, { replay: true, replayOriginTick: latest.tick });
+    }
+
+    function clearAuditLog() {
+      state.auditLog = [];
+      renderAuditLog();
+    }
+
+    function toggleAutoplay() {
+      if (state.isAutoplay) {
+        clearAutoplay();
+      } else {
+        startAutoplay();
+      }
+      renderStatus();
+      renderStageMeta();
+    }
+
+    function startAutoplay() {
+      clearAutoplay();
+      state.isAutoplay = true;
+      state.nextAutoplayAt = Date.now() + AUTOPLAY_INTERVAL_MS;
+      state.autoplayIntervalId = setInterval(runAutoplayStep, AUTOPLAY_INTERVAL_MS);
+      state.autoplayCountdownId = setInterval(updateAutoplayCountdown, 100);
+      updateAutoplayCountdown();
+    }
+
+    function clearAutoplay() {
+      state.isAutoplay = false;
+      state.nextAutoplayAt = null;
+      if (state.autoplayIntervalId) clearInterval(state.autoplayIntervalId);
+      if (state.autoplayCountdownId) clearInterval(state.autoplayCountdownId);
+      state.autoplayIntervalId = null;
+      state.autoplayCountdownId = null;
+      updateAutoplayCountdown();
+    }
+
+    function updateAutoplayCountdown() {
+      if (!state.isAutoplay || !state.nextAutoplayAt) {
+        els.autoplayCountdown.textContent = "--";
+        els.autoplayCountdownPill.style.opacity = "0.7";
+        return;
+      }
+      const remaining = Math.max(0, state.nextAutoplayAt - Date.now());
+      els.autoplayCountdown.textContent = `${(remaining / 1000).toFixed(1)}s`;
+      els.autoplayCountdownPill.style.opacity = "1";
+    }
+
+    function runAutoplayStep() {
+      const scenario = getCurrentScenario();
+      const choice = weightedAmbientPick(scenario.ambientBehaviors);
+      if (!choice) return;
+
+      if (scenario.entityMap[choice.entity]) {
+        selectEntity(choice.entity, { source: "autoplay" });
+      } else if (scenario.entities[0]) {
+        selectEntity(scenario.entities[0].id, { source: "autoplay" });
+      }
+
+      triggerRipple(choice.vector);
+      state.nextAutoplayAt = Date.now() + AUTOPLAY_INTERVAL_MS;
+      updateAutoplayCountdown();
+    }
+
+    function weightedAmbientPick(behaviors) {
+      if (!behaviors || !behaviors.length) return null;
+      const valid = behaviors.filter((b) => b && b.entity && b.vector && VECTORS[b.vector]);
+      if (!valid.length) return null;
+      const total = valid.reduce((sum, b) => sum + Math.max(0, Number(b.probability) || 0), 0);
+      if (total <= 0) {
+        return valid[Math.floor(Math.random() * valid.length)];
+      }
+      let roll = Math.random() * total;
+      for (const item of valid) {
+        roll -= Math.max(0, Number(item.probability) || 0);
+        if (roll <= 0) return item;
+      }
+      return valid[valid.length - 1];
+    }
+
+    function linkifyEntityNames(text, scenario, allowMarkup = false) {
+      let html = allowMarkup ? text : escapeHtml(text);
+      const entities = [...scenario.entities].sort((a, b) => b.name.length - a.name.length);
+      for (const entity of entities) {
+        const pattern = new RegExp(escapeRegExp(entity.name), "g");
+        html = html.replace(pattern, `<button type="button" class="entity-inline" data-entity-id="${entity.id}">${entity.name}</button>`);
+      }
+      return html.replace(/\n/g, "<br>");
+    }
+
+    function escapeRegExp(value) {
+      return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    init();
+  </script>
+</body>
+</html>

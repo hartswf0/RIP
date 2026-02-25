@@ -1,0 +1,2055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RS2 // Reality Sculptor</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23010501'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%234af626'/%3E%3C/svg%3E" />
+  <script src="llm-compat.js"></script>
+  <style>
+    :root {
+      --bg: #010501;
+      --bg2: #030603;
+      --panel: rgba(0, 0, 0, 0.62);
+      --grid: rgba(5, 18, 5, 0.9);
+      --fg: #4af626;
+      --fg-mid: #88da7d;
+      --fg-dim: #1e5c12;
+      --white: #f1fff1;
+      --gold: #ffd700;
+      --red: #ff3333;
+      --cyan: #00ffff;
+      --border: 1px solid rgba(30, 92, 18, 0.65);
+      --shadow: 0 0 18px rgba(74, 246, 38, 0.06);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--mono);
+      overflow: hidden;
+    }
+    body {
+      text-transform: uppercase;
+      font-size: 10px;
+      letter-spacing: 0.03em;
+      background:
+        radial-gradient(circle at 20% 10%, rgba(74,246,38,0.04), transparent 35%),
+        radial-gradient(circle at 80% 80%, rgba(0,255,255,0.04), transparent 30%),
+        var(--bg);
+    }
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(rgba(255,255,255,0.02) 50%, rgba(0,0,0,0.02) 50%);
+      background-size: 100% 3px;
+      opacity: 0.18;
+      z-index: 1000;
+    }
+
+    .app {
+      display: grid;
+      grid-template-rows: 52px 1fr 116px;
+      height: 100%;
+      position: relative;
+      z-index: 1;
+    }
+
+    .topbar {
+      border-bottom: var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 12px;
+      background: rgba(0,0,0,0.8);
+      box-shadow: var(--shadow);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      font-weight: 900;
+      letter-spacing: 0.24em;
+    }
+    .brand .tag { color: var(--gold); }
+    .brand .scene {
+      color: var(--white);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 48vw;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .metric {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      border: var(--border);
+      background: rgba(5, 10, 5, 0.72);
+      padding: 6px 8px;
+      font-weight: 800;
+    }
+    .metric .label { color: var(--fg-mid); letter-spacing: 0.12em; }
+    .metric .value { color: var(--fg); }
+    .metric .value.good { background: var(--gold); color: #000; padding: 2px 6px; font-weight: 900; }
+    .metric.route .label { color: #c2ffd4; }
+    .metric.route .value { color: #fff; padding: 2px 6px; border: 1px solid rgba(191,255,183,0.2); background: rgba(0,0,0,0.35); }
+    .metric.route .value.mock { color: #ffd8a8; border-color: rgba(255,170,70,0.35); }
+    .metric.route .value.live { color: #bfffb7; border-color: rgba(74,246,38,0.35); }
+    .metric.route .value.warn { color: #ffe28a; border-color: rgba(255,215,0,0.35); }
+
+    .btn {
+      border: var(--border);
+      background: rgba(0,0,0,0.35);
+      color: var(--fg-mid);
+      padding: 7px 10px;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      transition: 120ms ease;
+    }
+    .btn:hover:not(:disabled) { color: var(--fg); border-color: rgba(74,246,38,0.8); }
+    .btn:disabled { opacity: 0.5; cursor: default; }
+
+    .main {
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 240px 1fr 420px;
+      overflow: hidden;
+    }
+    .panel {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: rgba(0,0,0,0.28);
+    }
+    .panel + .panel { border-left: var(--border); }
+    .panel-head {
+      padding: 12px 14px;
+      border-bottom: var(--border);
+      background: rgba(30,92,18,0.1);
+      color: var(--gold);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-weight: 900;
+      letter-spacing: 0.18em;
+    }
+    .panel-head.cyan { color: var(--cyan); }
+    .scroll { overflow: auto; min-height: 0; }
+    .scroll::-webkit-scrollbar { width: 4px; height: 4px; }
+    .scroll::-webkit-scrollbar-track { background: #010501; }
+    .scroll::-webkit-scrollbar-thumb { background: #1e5c12; }
+
+    .assembly-list {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .assembly-global,
+    .assembly-card {
+      border: 1px solid rgba(30,92,18,0.35);
+      background: rgba(0,0,0,0.3);
+      color: var(--fg-mid);
+      width: 100%;
+      text-align: left;
+      padding: 10px;
+      cursor: pointer;
+      font: inherit;
+      text-transform: uppercase;
+      transition: 120ms ease;
+      position: relative;
+    }
+    .assembly-global:hover,
+    .assembly-card:hover { border-color: rgba(255,215,0,0.4); color: var(--white); }
+    .assembly-global.active,
+    .assembly-card.active {
+      border-color: #fff;
+      color: #fff;
+      background: rgba(255,255,255,0.05);
+      box-shadow: 0 0 16px rgba(255,255,255,0.08);
+    }
+    .assembly-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .assembly-name {
+      font-weight: 900;
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--fg);
+    }
+    .assembly-card.active .assembly-name { color: var(--white); }
+    .swatch { width: 8px; height: 8px; border: 1px solid rgba(255,255,255,0.2); flex: 0 0 auto; }
+    .assembly-purpose {
+      color: var(--fg-mid);
+      font-size: 8px;
+      line-height: 1.35;
+      font-weight: 800;
+    }
+    .assembly-tag {
+      position: absolute;
+      top: 0;
+      right: 0;
+      padding: 2px 7px;
+      background: #fff;
+      color: #000;
+      font-size: 8px;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+    }
+
+    .center-panel {
+      position: relative;
+      background: #010301;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .canvas-wrap { flex: 1; min-height: 0; position: relative; }
+    #simCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: #010501;
+    }
+    #simCanvas.vector-cursor { cursor: crosshair; }
+
+    .vector-palette {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      border: var(--border);
+      background: rgba(0,0,0,0.78);
+      padding: 8px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.55);
+    }
+    .palette-title {
+      color: var(--fg-mid);
+      border-bottom: 1px solid rgba(30,92,18,0.45);
+      padding-bottom: 4px;
+      margin-bottom: 2px;
+      text-align: center;
+      font-size: 7px;
+      font-weight: 900;
+      letter-spacing: 0.16em;
+    }
+    .tool-btn {
+      min-width: 104px;
+      border: var(--border);
+      background: rgba(0,0,0,0.35);
+      color: var(--fg-mid);
+      padding: 9px 10px;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      letter-spacing: 0.12em;
+      transition: 120ms ease;
+    }
+    .tool-btn:hover { color: var(--white); }
+    .tool-btn .ico { width: 16px; text-align: center; }
+    .tool-btn.select.active { background: rgba(255,255,255,0.92); color: #000; border-color: #fff; }
+    .tool-btn.goal { color: var(--gold); }
+    .tool-btn.goal.active { background: rgba(255,215,0,0.95); color: #000; border-color: var(--gold); box-shadow: 0 0 14px rgba(255,215,0,0.25); }
+    .tool-btn.obstacle { color: var(--red); }
+    .tool-btn.obstacle.active { background: rgba(255,51,51,0.95); color: #000; border-color: var(--red); box-shadow: 0 0 14px rgba(255,51,51,0.22); }
+    .tool-btn.shift { color: var(--cyan); }
+    .tool-btn.shift.active { background: rgba(0,255,255,0.95); color: #000; border-color: var(--cyan); box-shadow: 0 0 14px rgba(0,255,255,0.22); }
+
+    .focus-overlay {
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      max-width: 390px;
+      padding: 12px 14px;
+      background: rgba(0,0,0,0.82);
+      border-left: 2px solid #fff;
+      box-shadow: 0 0 24px rgba(0,0,0,0.55);
+      backdrop-filter: blur(4px);
+    }
+    .focus-overlay.hidden { display: none; }
+    .focus-title {
+      color: #fff;
+      margin-bottom: 6px;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+    }
+    .focus-diag {
+      color: #bfffb7;
+      text-transform: none;
+      font-style: italic;
+      line-height: 1.5;
+      font-size: 9px;
+    }
+
+    .event-list {
+      flex: 1;
+      min-height: 0;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .empty {
+      flex: 1;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      border: 1px dashed rgba(30,92,18,0.35);
+      color: rgba(191,255,183,0.65);
+      line-height: 1.4;
+      min-height: 180px;
+      padding: 14px;
+    }
+    .evt-directive {
+      text-align: right;
+      border-right: 2px solid #fff;
+      padding-right: 8px;
+      color: #fff;
+      font-weight: 800;
+    }
+    .evt-directive .k { color: var(--fg-mid); font-size: 8px; margin-bottom: 2px; }
+    .evt-directive.system {
+      text-align: left;
+      border-right: none;
+      border-left: 2px solid #ff5555;
+      padding-right: 0;
+      padding-left: 8px;
+      color: #ffd2d2;
+      background: rgba(255, 0, 0, 0.04);
+    }
+    .evt-directive.system .k { color: #ff8f8f; }
+
+    .evt {
+      border: var(--border);
+      background: rgba(0,0,0,0.33);
+      padding: 10px;
+      box-shadow: inset 0 0 0 1px rgba(5,20,5,0.5);
+    }
+    .evt-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(30,92,18,0.35);
+      font-weight: 900;
+      letter-spacing: 0.12em;
+    }
+    .evt-head.goal { color: var(--gold); }
+    .evt-head.obstacle { color: var(--red); }
+    .evt-head.shift { color: var(--cyan); }
+
+    .chain {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border-left: 2px solid rgba(30,92,18,0.35);
+      padding-left: 8px;
+    }
+    .chain-row {
+      display: grid;
+      grid-template-columns: 14px 1fr;
+      gap: 8px;
+      align-items: start;
+    }
+    .chain-row .arrow { color: rgba(191,255,183,0.72); font-weight: 900; }
+    .chain-row .k { font-size: 8px; font-weight: 900; letter-spacing: 0.1em; margin-bottom: 2px; }
+    .chain-row .v { text-transform: none; font-size: 10px; line-height: 1.45; }
+    .chain-row.l0 .k { color: #fff; }
+    .chain-row.l0 .v { color: rgba(255,255,255,0.86); font-style: italic; }
+    .chain-row.r1 .k, .chain-row.r1 .v { color: var(--fg); }
+    .chain-row.r2 .k, .chain-row.r2 .v { color: var(--gold); }
+    .chain-row.r3 .k, .chain-row.r3 .v { color: #ff9b4a; }
+    .chain-row.r4 .k, .chain-row.r4 .v { color: #d2b8ff; }
+    .chain-row.fracture {
+      border-top: 1px solid rgba(255,51,51,0.25);
+      padding-top: 8px;
+    }
+    .chain-row.fracture .k { color: #ff5555; }
+    .chain-row.fracture .v {
+      color: #ffb3b3;
+      font-weight: 800;
+      background: rgba(255,0,0,0.06);
+      border: 1px solid rgba(255,60,60,0.12);
+      padding: 6px;
+      box-shadow: 0 0 14px rgba(255,0,0,0.05);
+    }
+
+    .bottom {
+      border-top: var(--border);
+      display: grid;
+      grid-template-columns: 1fr 420px;
+      overflow: hidden;
+      background: rgba(0,0,0,0.8);
+    }
+    .bottom > * + * { border-left: var(--border); }
+    .input-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+    .directive-form {
+      width: min(100%, 980px);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border: 1px solid rgba(74,246,38,0.45);
+      background: linear-gradient(90deg, rgba(10,20,10,0.95), rgba(5,12,5,0.92));
+      padding: 10px 12px;
+      box-shadow: 0 0 20px rgba(74,246,38,0.08);
+    }
+    .directive-icon {
+      color: var(--fg);
+      font-weight: 900;
+      min-width: 20px;
+      text-align: center;
+    }
+    .directive-icon.processing { color: #fff; animation: pulse 0.8s infinite; }
+    @keyframes pulse { 50% { opacity: 0.4; } }
+    .directive-form input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: #fff;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 900;
+      text-transform: none;
+    }
+    .directive-form input[type="text"]::placeholder {
+      color: rgba(191,255,183,0.55);
+      text-transform: uppercase;
+    }
+    .badge {
+      border: 1px solid rgba(30,92,18,0.6);
+      background: rgba(30,92,18,0.5);
+      color: #fff;
+      padding: 4px 8px;
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+    }
+    .badge.hidden { display: none; }
+
+    .settings {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 10px;
+      padding: 14px;
+      background: rgba(5,10,5,0.88);
+    }
+    .slider-row { display: flex; flex-direction: column; gap: 4px; }
+    .slider-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--fg-mid);
+      font-size: 8px;
+      font-weight: 900;
+      letter-spacing: 0.18em;
+    }
+    .slider-top .val { color: var(--fg); }
+    input[type=range] {
+      width: 100%;
+      accent-color: var(--fg);
+      background: transparent;
+    }
+    .footnote {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      color: rgba(191,255,183,0.5);
+      font-size: 7px;
+      letter-spacing: 0.15em;
+    }
+
+    @media (max-width: 1100px) {
+      .main { grid-template-columns: 220px 1fr 360px; }
+      .bottom { grid-template-columns: 1fr 360px; }
+    }
+    @media (max-width: 860px) {
+      body { overflow: auto; }
+      .app { height: auto; min-height: 100%; grid-template-rows: auto auto auto; }
+      .topbar { flex-wrap: wrap; height: auto; }
+      .brand { width: 100%; letter-spacing: 0.12em; }
+      .brand .scene { max-width: 80vw; }
+      .main {
+        grid-template-columns: 1fr;
+        grid-template-rows: minmax(280px, 34vh) minmax(360px, 48vh) minmax(280px, auto);
+        overflow: visible;
+      }
+      .panel + .panel { border-left: none; border-top: var(--border); }
+      .panel-head { position: sticky; top: 0; z-index: 2; background: rgba(10,16,10,0.95); }
+      .vector-palette {
+        top: auto;
+        left: 8px;
+        right: 8px;
+        bottom: 8px;
+        flex-direction: row;
+        overflow-x: auto;
+      }
+      .palette-title { display: none; }
+      .tool-btn { min-width: 92px; justify-content: center; }
+      .focus-overlay { left: 8px; right: 8px; bottom: 58px; max-width: none; }
+      .bottom { grid-template-columns: 1fr; }
+      .bottom > * + * { border-left: none; border-top: var(--border); }
+      .directive-form { flex-wrap: wrap; }
+      .directive-form input[type="text"] { flex: 1 1 100%; }
+      .input-wrap, .settings { padding: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="tag">◎</span>
+        <span>REALITY_SCULPTOR:</span>
+        <span id="sceneLabel" class="scene">IDLE</span>
+      </div>
+      <div class="top-actions">
+        <div class="metric">
+          <span class="label">ASSEMBLY_COHERENCE</span>
+          <span id="coherenceValue" class="value">0.0%</span>
+        </div>
+        <div class="metric route">
+          <span class="label">AI_ROUTE</span>
+          <span id="routeValue" class="value">BOOT</span>
+        </div>
+        <button id="flushBtn" type="button" class="btn">FLUSH_MATRIX</button>
+      </div>
+    </header>
+
+    <section class="main">
+      <aside class="panel">
+        <div class="panel-head">
+          <span>STRUCTURAL_INDEX</span>
+          <span>[DB]</span>
+        </div>
+        <div id="assemblyList" class="assembly-list scroll"></div>
+      </aside>
+
+      <section class="center-panel">
+        <div class="canvas-wrap">
+          <div class="vector-palette" id="vectorPalette">
+            <div class="palette-title">VECTOR_TOOLS</div>
+            <button type="button" class="tool-btn select active" data-tool="SELECT"><span class="ico">[]</span><span>SELECT</span></button>
+            <button type="button" class="tool-btn goal" data-tool="GOAL"><span class="ico">G</span><span>GOAL</span></button>
+            <button type="button" class="tool-btn obstacle" data-tool="OBSTACLE"><span class="ico">O</span><span>OBSTACLE</span></button>
+            <button type="button" class="tool-btn shift" data-tool="SHIFT"><span class="ico">S</span><span>SHIFT</span></button>
+          </div>
+          <canvas id="simCanvas"></canvas>
+          <div id="focusOverlay" class="focus-overlay hidden">
+            <div id="focusTitle" class="focus-title"></div>
+            <div id="focusDiag" class="focus-diag"></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel">
+        <div class="panel-head cyan">
+          <span>RECURSIVE_CONSEQUENCE_MATRIX</span>
+          <span>[RX]</span>
+        </div>
+        <div id="eventList" class="event-list scroll"></div>
+      </aside>
+    </section>
+
+    <section class="bottom">
+      <div class="input-wrap">
+        <form id="directiveForm" class="directive-form" autocomplete="off">
+          <span id="directiveIcon" class="directive-icon">&gt;_</span>
+          <input id="directiveInput" type="text" placeholder="GENERATE_BASE_REALITY (e.g. dog town, flooded market, pigeon guided missile)..." />
+          <span id="additiveBadge" class="badge hidden">+ ADDITIVE_MODE</span>
+          <button id="executeBtn" type="submit" class="btn">EXECUTE</button>
+        </form>
+      </div>
+
+      <div class="settings">
+        <div class="slider-row">
+          <div class="slider-top"><span>TENSION_PULL_FORCE</span><span id="cohesionVal" class="val">2.0</span></div>
+          <input id="cohesionSlider" type="range" min="0.5" max="5" step="0.1" value="2.0" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-top"><span>PARTICLE_DENSITY</span><span id="densityVal" class="val">1200</span></div>
+          <input id="densitySlider" type="range" min="400" max="3000" step="50" value="1200" />
+        </div>
+        <div class="footnote"><span>SCULPT_ENGINE_ONLINE</span><span>V_RS2_HTML</span></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    const ALLOW_MOCK_FALLBACK = false;
+    const AUTO_SEED_MOCK_DEMO = false;
+
+    const WORLDING_ENGINE_PROMPT = `You are the **Angel of Ripples** in IMAGE-FIRST WORLDING mode.
+Your job is to produce a scene that is both:
+1) visually recognizable as dot-art silhouettes
+2) structurally segmented into assemblies
+
+If the prompt asks to ADD to an existing scene, return ONLY the new assembly/assemblies.
+
+CRITICAL VISUAL RULES:
+- Think picture first, taxonomy second.
+- The dots must read as iconic shapes at a glance (thumbnail scale).
+- A dog should look like a dog. A house should look like a house. A sign should look like a sign.
+- Use landmark silhouettes, not random clouds:
+  dog = head + torso + legs + tail
+  house = roof + walls + door/window
+  sign = post + sign face
+  vehicle = body + wheels
+  bird = body + wing span + beak
+  rocket/missile = nose + fuselage + fins + exhaust
+- If entity is plural (pack, crowd, flock), render clustered repeated silhouettes, not one blob.
+
+CONCRETE SCENE RULES:
+- Use concrete scene-native entities (curb, sign, dog pack, bus, fence, stall, puddle, doorway, etc.)
+- Avoid abstract filler names like "Main Structure", "Boundary", "System", "Module", unless explicitly requested.
+- Bounds should be separable and not heavily overlapping unless nesting is intentional.
+- If the directive is a single concrete noun or noun phrase (example: "salmon"), at least one assembly name must contain that noun and its silhouette must prioritize that object.
+
+VOICE RULES:
+- The \`diagnostic\` field is a SENSOR-LOG from inside the entity.
+- It does NOT know what it is called, what category it belongs to, or why it has that shape.
+- No systems jargon (no "subsystem", "architecture", "protocol", "operational status").
+- Use local sensation / contact / pressure / air / heat / seam / footing language.
+
+Return ONLY JSON:
+{
+  "assemblies": [
+    {
+      "id": "string_unique_id",
+      "name": "string",
+      "color": "HEX",
+      "bounds": { "x1": number, "y1": number, "x2": number, "y2": number },
+      "rigidity": number,
+      "purpose": "Concrete role in scene (external observer note)",
+      "diagnostic": "Local sensor-log, first-person or first-person plural, non-self-knowing",
+      "points": [ {"x": number, "y": number} ]
+    }
+  ],
+  "assemblyStatus": "string"
+}`;
+
+    const RECURSIVE_VECTOR_PROMPT = `You are the **Ripple Architect**. The World Jockey just struck an assembly with a VECTOR tool.
+Calculate recursive consequences of the physical impact while staying grounded in the existing scene and nearby entities.
+
+RIPPLE GROUNDING RULES:
+- Use the target assembly, nearby assemblies, and scene surfaces as the causal substrate.
+- Avoid abstract filler language like "ecological power dynamics" unless concretely tied to scene entities.
+- R4_PSYCHOLOGICAL must be target-local sensorium (or local witness sensorium if GLOBAL_GRID hit).
+- The target does NOT know its category/name/purpose; it only perceives local effects.
+- Mention at least one concrete neighbor/surface/infrastructure when context provides one.
+- Avoid repeating prior R4 phrasing if recent examples are provided.
+
+Return ONLY JSON:
+{
+  "recursiveChain": {
+    "stone": "The Jockey applied [VECTOR] force to [TARGET].",
+    "r1_physical": "Immediate physical/biological mutation. 'Therefore...'",
+    "r2_infrastructure": "Structural/Network impact based on R1. 'Therefore...'",
+    "r3_power": "Control / access / movement / leverage shift based on R2, tied to scene entities. 'Therefore...'",
+    "r4_psychological": "Target-local lived sensorium based on R3 (embodied, non-self-knowing). 'Therefore...'",
+    "fracturePoint": "The exact point where R3 crushes R4, expressed as a panicky cacophony."
+  }
+}`;
+
+    const SoundPacks = {
+      eno: {
+        name: 'Eno',
+        scale: [196.00, 220.00, 261.63, 293.66, 329.63, 392.00, 440.00, 523.25],
+        types: { birth: 'sine', merge: 'triangle', death: 'sawtooth', drone: 'triangle' },
+        droneFreq: 48.99
+      }
+    };
+
+    class AudioSystem {
+      constructor() { this.ctx = null; this.pack = SoundPacks.eno; }
+      init() {
+        if (this.ctx) return;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+        this.master = this.ctx.createDynamicsCompressor();
+        this.master.connect(this.ctx.destination);
+        this.convolver = this.ctx.createConvolver();
+        const len = this.ctx.sampleRate * 2.0;
+        const imp = this.ctx.createBuffer(2, len, this.ctx.sampleRate);
+        for (let i = 0; i < 2; i++) {
+          const ch = imp.getChannelData(i);
+          for (let j = 0; j < len; j++) ch[j] = (Math.random() * 2 - 1) * Math.pow(1 - j / len, 3);
+        }
+        this.convolver.buffer = imp;
+        this.convolver.connect(this.master);
+        this.startDrone();
+      }
+      startDrone() {
+        if (!this.ctx) return;
+        this.drone = this.ctx.createOscillator();
+        this.droneGain = this.ctx.createGain();
+        this.drone.type = this.pack.types.drone;
+        this.drone.frequency.value = this.pack.droneFreq;
+        this.droneGain.gain.value = 0.05;
+        this.drone.connect(this.droneGain);
+        this.droneGain.connect(this.convolver);
+        this.drone.start();
+      }
+      play(type) {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        let freq = this.pack.scale[Math.floor(Math.random() * this.pack.scale.length)];
+        let wave = 'sine';
+        let attack = 0.05;
+        let release = 1.0;
+        let amp = 0.06;
+        if (type === 'chat') { freq = 1200; wave = 'square'; attack = 0.02; release = 0.1; amp = 0.02; }
+        if (type === 'snap') { freq = 2000; wave = 'sawtooth'; attack = 0.01; release = 0.05; amp = 0.01; }
+        if (type === 'vector_goal') { freq = 400; wave = 'sine'; attack = 0.1; release = 2.0; amp = 0.15; }
+        if (type === 'vector_obstacle') { freq = 150; wave = 'sawtooth'; attack = 0.01; release = 1.0; amp = 0.15; }
+        if (type === 'vector_shift') { freq = 800; wave = 'triangle'; attack = 0.05; release = 1.5; amp = 0.1; }
+        if (type === 'fracture') { freq = 100; wave = 'sawtooth'; attack = 0.01; release = 1.5; amp = 0.1; }
+        osc.type = wave;
+        osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+        const now = this.ctx.currentTime;
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(amp, now + attack);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + attack + release);
+        osc.connect(gain);
+        gain.connect(this.convolver);
+        osc.start(now);
+        osc.stop(now + attack + release + 0.1);
+      }
+    }
+
+    const audio = new AudioSystem();
+
+    const vec2 = {
+      dist: (a, b) => Math.hypot(a.x - b.x, a.y - b.y),
+      sub: (a, b) => ({ x: a.x - b.x, y: a.y - b.y }),
+      add: (a, b) => ({ x: a.x + b.x, y: a.y + b.y }),
+      mult: (a, s) => ({ x: a.x * s, y: a.y * s }),
+      norm: (a) => {
+        const l = Math.hypot(a.x, a.y);
+        return l > 0 ? { x: a.x / l, y: a.y / l } : { x: 0, y: 0 };
+      }
+    };
+
+    const els = {
+      sceneLabel: document.getElementById('sceneLabel'),
+      coherenceValue: document.getElementById('coherenceValue'),
+      routeValue: document.getElementById('routeValue'),
+      flushBtn: document.getElementById('flushBtn'),
+      assemblyList: document.getElementById('assemblyList'),
+      vectorPalette: document.getElementById('vectorPalette'),
+      simCanvas: document.getElementById('simCanvas'),
+      focusOverlay: document.getElementById('focusOverlay'),
+      focusTitle: document.getElementById('focusTitle'),
+      focusDiag: document.getElementById('focusDiag'),
+      eventList: document.getElementById('eventList'),
+      directiveForm: document.getElementById('directiveForm'),
+      directiveInput: document.getElementById('directiveInput'),
+      directiveIcon: document.getElementById('directiveIcon'),
+      additiveBadge: document.getElementById('additiveBadge'),
+      executeBtn: document.getElementById('executeBtn'),
+      cohesionSlider: document.getElementById('cohesionSlider'),
+      cohesionVal: document.getElementById('cohesionVal'),
+      densitySlider: document.getElementById('densitySlider'),
+      densityVal: document.getElementById('densityVal')
+    };
+
+    const state = {
+      stats: { pop: 0, coherence: 0, fps: 60, scene: 'IDLE' },
+      assemblies: [],
+      selectedAssemblyId: null,
+      activeTool: 'SELECT',
+      settings: { cohesion: 2.0, precision: 5, speed: 1, agentCount: 1200 },
+      worldTextEvents: [],
+      directiveInput: '',
+      isProcessing: false,
+      frameTimes: [],
+      aiRoute: 'BOOT'
+    };
+
+    const sim = {
+      agents: [],
+      ticks: 0,
+      lastTime: 0,
+      w: 100,
+      h: 100,
+      hoveredAgent: null,
+      mousePos: { x: 0, y: 0 },
+      forceFields: []
+    };
+
+    function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
+    function round(n, d) {
+      const p = Math.pow(10, d || 0);
+      return Math.round(Number(n) * p) / p;
+    }
+    function nowId() { return Date.now() + Math.floor(Math.random() * 10000); }
+    function hashString(s) {
+      let h = 1779033703 ^ String(s).length;
+      for (let i = 0; i < String(s).length; i++) {
+        h = Math.imul(h ^ String(s).charCodeAt(i), 3432918353);
+        h = (h << 13) | (h >>> 19);
+      }
+      h = Math.imul(h ^ (h >>> 16), 2246822507);
+      h = Math.imul(h ^ (h >>> 13), 3266489909);
+      return (h ^= h >>> 16) >>> 0;
+    }
+    function mulberry32(a) {
+      return function () {
+        let t = a += 0x6D2B79F5;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+    function slugify(s) {
+      return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'assembly';
+    }
+    function titleCase(s) {
+      return String(s || '')
+        .split(/\s+/)
+        .filter(Boolean)
+        .map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); })
+        .join(' ');
+    }
+    function isExplicitAdditivePrompt(text) {
+      return /^\s*(add|append|insert|\+)\b/i.test(String(text || ''));
+    }
+    function extractDirectiveSubject(text) {
+      let s = String(text || '').trim();
+      s = s.replace(/^\s*(add|append|insert|\+)\s+/i, '');
+      s = s.replace(/^\s*(make|create|generate|spawn|draw|build)\s+/i, '');
+      s = s.replace(/^\s*(a|an|the)\s+/i, '');
+      s = s.replace(/[^\w\s-]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!s) return '';
+      return titleCase(s.split(/\s+/).slice(0, 4).join(' '));
+    }
+    function setAiRoute(route) {
+      state.aiRoute = String(route || 'UNKNOWN').toUpperCase();
+    }
+    function pushSystemEvent(content) {
+      state.worldTextEvents = [{
+        id: nowId(),
+        type: 'SYSTEM',
+        content: String(content || '')
+      }].concat(state.worldTextEvents).slice(0, 12);
+    }
+
+    function selectedAssembly() {
+      return state.assemblies.find((a) => a.id === state.selectedAssemblyId) || null;
+    }
+    function assemblyCenter(a) {
+      return {
+        x: ((Number(a && a.bounds && a.bounds.x1) || 0) + (Number(a && a.bounds && a.bounds.x2) || 0)) / 2,
+        y: ((Number(a && a.bounds && a.bounds.y1) || 0) + (Number(a && a.bounds && a.bounds.y2) || 0)) / 2
+      };
+    }
+    function boundsArea(b) { return Math.max(0, (b.x2 - b.x1) * (b.y2 - b.y1)); }
+    function clampBounds(b) {
+      const x1 = clamp(Number(b.x1) || 0, 0, 95);
+      const y1 = clamp(Number(b.y1) || 0, 0, 95);
+      const x2 = clamp(Number(b.x2) || x1 + 5, x1 + 4, 100);
+      const y2 = clamp(Number(b.y2) || y1 + 5, y1 + 4, 100);
+      return { x1: round(x1, 1), y1: round(y1, 1), x2: round(x2, 1), y2: round(y2, 1) };
+    }
+    function inferArchetype(text) {
+      const t = String(text || '').toLowerCase();
+      if (/crowd|community|residents|townsfolk|people|pedestrian/.test(t)) return 'person';
+      if (/dog|puppy|canine|pack/.test(t)) return 'dog';
+      if (/\bbird\b|\bpigeon\b|\bcrow\b|\bgull\b/.test(t)) return 'bird';
+      if (/rocket|missile|thruster|fuselage|payload|avionic|avionics|guidance|propulsion|motor|fins?\b/.test(t)) return 'rocket';
+      if (/house|kennel|shed|door|hut|stall/.test(t)) return 'house';
+      if (/(traffic sign)|\bsign\b|\bsignal\b|lamp post|light post/.test(t)) return 'sign';
+      if (/car|truck|bus|van|taxi|cart/.test(t)) return 'vehicle';
+      if (/fish|salmon|trout|tuna|eel|carp|shark|bass|cod/.test(t)) return 'fish';
+      if (/ant|colony|insect/.test(t)) return 'ant';
+      if (/tree|oak|ivy|branch/.test(t)) return 'tree';
+      if (/street|road|route|lane|lanes|curb|market|city|town|flood|puddle|drain|canal|walkway/.test(t)) return 'town';
+      return 'unknown';
+    }
+    function inferAssemblyArchetype(name, purpose, directive) {
+      const byName = inferArchetype(name || '');
+      if (byName !== 'unknown') return byName;
+      const byPurpose = inferArchetype(purpose || '');
+      if (byPurpose !== 'unknown') return byPurpose;
+      const byMix = inferArchetype(String(name || '') + ' ' + String(purpose || ''));
+      if (byMix !== 'unknown') return byMix;
+      return inferArchetype(directive || '');
+    }
+    function defaultColorForArchetype(a) {
+      return ({ dog: '#ffd24d', bird: '#7ef0e7', rocket: '#ff7a59', tree: '#8de06f', house: '#d8c3a5', sign: '#ff6868', ant: '#d65d0e', vehicle: '#9fd9ff', person: '#c7b8ff', town: '#9fd9ff', fish: '#ff9966' }[a]) || '#72dec2';
+    }
+    function defaultPurpose(a) {
+      const arch = a.archetype || inferArchetype(a.name || '');
+      const n = String(a.name || '').toLowerCase();
+      if (arch === 'dog') return /pack/.test(n) ? 'pack route and threat response coordination' : 'canine motion and scent tracking';
+      if (arch === 'house') return /stall/.test(n) ? 'vendor shelter and threshold pocket' : 'shelter edge and boundary enclosure';
+      if (arch === 'sign') return 'traffic direction and warning signal';
+      if (arch === 'vehicle') return 'mobile cargo and route disruption';
+      if (arch === 'person') return 'observation, movement, and social reaction';
+      if (arch === 'town') return 'street lane, curb, and route gradient';
+      if (arch === 'bird') return 'aerial navigation and perch scanning';
+      if (arch === 'fish') return 'body flex, current reading, and swim path adjustment';
+      if (arch === 'rocket') return 'thrust and guidance load path';
+      return 'scene object with local effects';
+    }
+    function defaultDiagnostic(a) {
+      const arch = a.archetype || inferArchetype(a.name || '');
+      if (arch === 'dog') return 'Warm grit reaches my paws first; smell turns me before the picture catches up.';
+      if (arch === 'house') return 'Door seam knocks, roof taps, and the dry pocket inside shrinks when the street pushes.';
+      if (arch === 'sign') return 'Wind pulls the tall edge, the pole rings, and passing bodies choose a side.';
+      if (arch === 'town') return 'Water, feet, and wheels keep choosing low lines; corners take the push and pass it on.';
+      if (arch === 'bird') return 'Air lifts one side, drops the other, and the next perch feels different.';
+      if (arch === 'fish') return 'Cold pressure slides along my sides; tail pushes, nose tests the flow, and the bright surface keeps moving.';
+      if (arch === 'vehicle') return 'Weight shifts through wheels and frame; the path changes before the stop does.';
+      if (arch === 'rocket') return 'Heat, shake, and pull stop agreeing; the line ahead jitters and slips.';
+      return 'Pressure moves across edges here; one side holds, another side gives, and the next shove decides the shape.';
+    }
+
+    function generateArchetypePoints(bounds, count, archetype, rngFn, nameHint) {
+      const rng = rngFn || Math.random;
+      const w = bounds.x2 - bounds.x1;
+      const h = bounds.y2 - bounds.y1;
+      const cx = (bounds.x1 + bounds.x2) / 2;
+      const cy = (bounds.y1 + bounds.y2) / 2;
+      const pts = [];
+      function add(px, py, jitter) {
+        pts.push({
+          x: round(clamp(px + (rng() - 0.5) * (jitter || 0), bounds.x1, bounds.x2), 2),
+          y: round(clamp(py + (rng() - 0.5) * (jitter || 0), bounds.y1, bounds.y2), 2)
+        });
+      }
+
+      if (archetype === 'sign') {
+        for (let i = 0; i < Math.floor(count * 0.45); i++) add(cx, bounds.y1 + h * (0.3 + (i / Math.max(1, count)) * 0.65), w * 0.08);
+        for (let i = 0; i < Math.floor(count * 0.55); i++) add(cx + (rng() - 0.5) * w * 0.65, bounds.y1 + h * (0.12 + rng() * 0.28), 0.3);
+        return pts.slice(0, count);
+      }
+      if (archetype === 'house') {
+        for (let i = 0; i < count; i++) {
+          const t = i / Math.max(1, count - 1);
+          if (t < 0.35) {
+            const px = bounds.x1 + w * (0.1 + (t / 0.35) * 0.8);
+            const py = cy - h * 0.28 + Math.abs((px - cx) / (w * 0.42)) * h * 0.3;
+            add(px, py, 0.45);
+          } else {
+            add(bounds.x1 + w * (0.12 + rng() * 0.76), bounds.y1 + h * (0.42 + rng() * 0.46), 0.45);
+          }
+        }
+        return pts.slice(0, count);
+      }
+      if (archetype === 'dog') {
+        const pack = /pack|dogs|kennel/i.test(String(nameHint || ''));
+        if (pack || w > 22) {
+          const clusters = Math.max(2, Math.min(4, Math.round(w / 12)));
+          for (let c = 0; c < clusters; c++) {
+            const sub = clampBounds({
+              x1: bounds.x1 + (c % 2) * w * 0.42 + (rng() - 0.5) * 1.8,
+              y1: bounds.y1 + Math.floor(c / 2) * h * 0.42 + (rng() - 0.5) * 1.8,
+              x2: bounds.x1 + (c % 2) * w * 0.42 + w * 0.38,
+              y2: bounds.y1 + Math.floor(c / 2) * h * 0.42 + h * 0.34
+            });
+            pts.push(...generateArchetypePoints(sub, Math.max(12, Math.floor(count / clusters)), 'dog_single', rng, 'dog_single'));
+          }
+          while (pts.length < count) add(bounds.x1 + rng() * w, bounds.y1 + rng() * h, 0.3);
+          return pts.slice(0, count);
+        }
+      }
+      if (archetype === 'dog_single') archetype = 'dog';
+      if (archetype === 'dog') {
+        for (let i = 0; i < count; i++) {
+          const t = i / Math.max(1, count - 1);
+          if (t < 0.6) {
+            const angle = (t / 0.6) * Math.PI * 2;
+            add(cx - w * 0.05 + Math.cos(angle) * w * 0.28, cy + Math.sin(angle) * h * 0.24, 0.35);
+          } else if (t < 0.76) {
+            add(bounds.x2 - w * 0.12 + (rng() - 0.5) * w * 0.12, cy - h * 0.16 + (rng() - 0.5) * h * 0.12, 0.22);
+          } else if (t < 0.92) {
+            const leg = (Math.floor((t - 0.76) * 24) % 4);
+            add(bounds.x1 + w * (0.22 + leg * 0.16), bounds.y2 - h * (0.14 + rng() * 0.12), 0.25);
+          } else {
+            add(bounds.x1 + w * (0.02 + ((t - 0.92) / 0.08) * 0.2), cy - h * (0.18 + ((t - 0.92) / 0.08) * 0.18), 0.25);
+          }
+        }
+        return pts.slice(0, count);
+      }
+      if (archetype === 'bird') {
+        for (let i = 0; i < count; i++) {
+          const t = i / Math.max(1, count - 1);
+          if (t < 0.4) add(cx - w * 0.2 + (rng() - 0.5) * w * 0.4, cy - h * 0.06 + Math.sin(t * Math.PI * 4) * h * 0.18, 0.25);
+          else if (t < 0.7) add(cx + (rng() - 0.5) * w * 0.6, cy + (rng() - 0.5) * h * 0.2, 0.25);
+          else add(cx + w * (0.28 + ((t - 0.7) / 0.3) * 0.16), cy + (rng() - 0.5) * h * 0.08, 0.18);
+        }
+        return pts.slice(0, count);
+      }
+      if (archetype === 'fish') {
+        for (let i = 0; i < count; i++) {
+          const t = i / Math.max(1, count - 1);
+          if (t < 0.62) {
+            const a = (t / 0.62) * Math.PI * 2;
+            add(cx - w * 0.08 + Math.cos(a) * w * 0.34, cy + Math.sin(a) * h * 0.22, 0.22);
+          } else if (t < 0.82) {
+            const u = (t - 0.62) / 0.2;
+            add(bounds.x2 - w * (0.18 + u * 0.1), cy + (u - 0.5) * h * 0.38, 0.2);
+          } else if (t < 0.92) {
+            const u = (t - 0.82) / 0.1;
+            add(cx + w * (u * 0.15), cy - h * (0.12 + u * 0.22), 0.18);
+          } else {
+            const u = (t - 0.92) / 0.08;
+            add(cx + w * (u * 0.15), cy + h * (0.12 + u * 0.22), 0.18);
+          }
+        }
+        return pts.slice(0, count);
+      }
+      if (archetype === 'rocket') {
+        for (let i = 0; i < count; i++) {
+          const t = i / Math.max(1, count - 1);
+          if (t < 0.15) add(cx + (rng() - 0.5) * w * 0.18, bounds.y1 + h * (0.03 + t * 0.55), 0.18);
+          else if (t < 0.75) add(cx + (rng() - 0.5) * w * (0.18 + (0.75 - t) * 0.2), bounds.y1 + h * (0.08 + t * 0.78), 0.2);
+          else if (t < 0.9) add(cx + (rng() - 0.5) * w * 0.6, bounds.y2 - h * 0.18, 0.2);
+          else add(cx + (rng() - 0.5) * w * 0.16, bounds.y2 - h * (0.03 + rng() * 0.08), 0.2);
+        }
+        return pts.slice(0, count);
+      }
+      if (archetype === 'vehicle') {
+        for (let i = 0; i < count; i++) {
+          if (i < count * 0.75) add(bounds.x1 + w * (0.1 + rng() * 0.8), bounds.y1 + h * (0.35 + rng() * 0.35), 0.25);
+          else add(bounds.x1 + w * (0.2 + (i % 2) * 0.45), bounds.y2 - h * 0.1, 0.18);
+        }
+        return pts.slice(0, count);
+      }
+      if (archetype === 'person') {
+        for (let i = 0; i < count; i++) {
+          const c = i % 3;
+          const bx = bounds.x1 + (0.2 + c * 0.28 + (rng() - 0.5) * 0.05) * w;
+          const by = bounds.y1 + (0.2 + rng() * 0.65) * h;
+          add(bx, by, 0.22);
+        }
+        return pts.slice(0, count);
+      }
+      if (archetype === 'town') {
+        for (let i = 0; i < count; i++) {
+          const band = i % 4;
+          add(bounds.x1 + rng() * w, bounds.y1 + h * (0.2 + band * 0.18) + (rng() - 0.5) * 0.3, 0.2);
+        }
+        return pts.slice(0, count);
+      }
+      for (let i = 0; i < count; i++) {
+        const angle = (i / Math.max(1, count)) * Math.PI * 2;
+        const j = 0.55 + rng() * 0.45;
+        add(cx + Math.cos(angle) * (w / 2) * j, cy + Math.sin(angle) * (h / 2) * j, 0.3);
+      }
+      return pts.slice(0, count);
+    }
+
+    function normalizePointList(points, bounds, fallbackCount, nameHint) {
+      const valid = Array.isArray(points)
+        ? points.filter((p) => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y))).map((p) => ({
+            x: round(clamp(Number(p.x), bounds.x1, bounds.x2), 2),
+            y: round(clamp(Number(p.y), bounds.y1, bounds.y2), 2)
+          }))
+        : [];
+      if (valid.length >= 28) return valid;
+      const fallback = generateArchetypePoints(bounds, Math.max(40, fallbackCount || 64), inferArchetype(nameHint), mulberry32(hashString(String(nameHint) + JSON.stringify(bounds))), nameHint);
+      if (valid.length >= 10) {
+        const out = valid.slice();
+        while (out.length < Math.max(40, fallbackCount || 64) && out.length < fallback.length) out.push(fallback[out.length]);
+        return out;
+      }
+      return fallback;
+    }
+
+    function normalizeAssemblies(list, directive) {
+      if (!Array.isArray(list)) return [];
+      return list.map((raw, idx) => {
+        const a = Object.assign({}, raw || {});
+        a.id = a.id || ('assembly_' + nowId() + '_' + idx);
+        a.name = String(a.name || ('Assembly ' + (idx + 1)));
+        a.bounds = clampBounds(a.bounds || { x1: 8 + idx * 10, y1: 20 + idx * 6, x2: 26 + idx * 10, y2: 34 + idx * 6 });
+        a.archetype = inferAssemblyArchetype(a.name, a.purpose || '', directive || '');
+        a.color = String(a.color || defaultColorForArchetype(a.archetype));
+        if (a.color[0] !== '#') a.color = '#' + a.color;
+        a.rigidity = clamp(Number(a.rigidity || 0.75), 0.5, 1.0);
+        a.purpose = String(a.purpose || defaultPurpose(a));
+        a.diagnostic = String(a.diagnostic || defaultDiagnostic(a));
+        a.points = normalizePointList(a.points, a.bounds, Math.max(40, (Array.isArray(a.points) ? a.points.length : 64)), a.name + ' ' + a.archetype);
+        return a;
+      });
+    }
+
+    function countAgentsByAssembly() {
+      const m = Object.create(null);
+      for (let i = 0; i < sim.agents.length; i++) {
+        const ag = sim.agents[i];
+        if (!ag.assemblyId) continue;
+        m[ag.assemblyId] = (m[ag.assemblyId] || 0) + 1;
+      }
+      return m;
+    }
+
+    function allocateAgentCounts(totalAgents, assemblyList) {
+      if (!Array.isArray(assemblyList) || !assemblyList.length) return [];
+      const weights = assemblyList.map((a) => {
+        const pointWeight = Math.max(12, Array.isArray(a && a.points) ? a.points.length : 0);
+        const areaWeight = Math.sqrt(Math.max(1, boundsArea((a && a.bounds) || { x1: 0, y1: 0, x2: 1, y2: 1 }))) * 2.2;
+        const detailBoost = (inferArchetype((a && a.name) || '') === 'rocket' || inferArchetype((a && a.name) || '') === 'bird') ? 14 : 0;
+        return pointWeight + areaWeight + detailBoost;
+      });
+      const sum = weights.reduce((acc, n) => acc + n, 0) || 1;
+      const raw = weights.map((w) => (w / sum) * totalAgents);
+      const counts = raw.map((n) => Math.floor(n));
+      let assigned = counts.reduce((a, b) => a + b, 0);
+      const order = raw
+        .map((n, i) => ({ i: i, frac: n - Math.floor(n) }))
+        .sort((a, b) => b.frac - a.frac);
+      let k = 0;
+      while (assigned < totalAgents && order.length) {
+        counts[order[k % order.length].i] += 1;
+        assigned++;
+        k++;
+      }
+      return counts;
+    }
+
+    function distributeAgentsToAssemblies(assemblyList, isAdditive) {
+      if (!Array.isArray(assemblyList) || !assemblyList.length) return;
+      if (!isAdditive) {
+        const totalAgents = sim.agents.length;
+        let currentAgentIdx = 0;
+        const counts = allocateAgentCounts(totalAgents, assemblyList);
+        assemblyList.forEach((assembly, idx) => {
+          const count = counts[idx] || 0;
+          for (let i = 0; i < count && currentAgentIdx < totalAgents; i++) {
+            const agent = sim.agents[currentAgentIdx++];
+            const pt = assembly.points[i % assembly.points.length];
+            assignAgentToPoint(agent, assembly, pt, false);
+          }
+        });
+        while (currentAgentIdx < totalAgents) {
+          const agent = sim.agents[currentAgentIdx++];
+          agent.targetPos = null;
+          agent.assemblyId = null;
+          agent.color = '#1e5c12';
+          agent.locked = false;
+        }
+      } else {
+        const unassigned = sim.agents.filter((a) => !a.targetPos);
+        assemblyList.forEach((assembly) => {
+          let assigned = 0;
+          assembly.points.forEach((pt) => {
+            if (assigned < unassigned.length) {
+              const agent = unassigned[assigned++];
+              assignAgentToPoint(agent, assembly, pt, true);
+            }
+          });
+        });
+      }
+    }
+
+    function assignAgentToPoint(agent, assembly, pt, snap) {
+      if (!agent || !assembly || !pt) return;
+      const tx = (pt.x / 100) * sim.w;
+      const ty = (pt.y / 100) * sim.h;
+      agent.targetPos = { x: tx, y: ty };
+      agent.color = assembly.color;
+      agent.assemblyId = assembly.id;
+      agent.locked = false;
+      if (snap) {
+        agent.pos = { x: tx, y: ty };
+        agent.vel = { x: 0, y: 0 };
+      }
+    }
+
+    function initSim() {
+      sim.agents = [];
+      for (let i = 0; i < state.settings.agentCount; i++) {
+        sim.agents.push({
+          id: Math.random().toString(36).slice(2, 9),
+          pos: { x: Math.random() * sim.w, y: Math.random() * sim.h },
+          vel: { x: 0, y: 0 },
+          targetPos: null,
+          color: '#1e5c12',
+          assemblyId: null,
+          locked: false
+        });
+      }
+      sim.ticks = 0;
+      state.stats.pop = sim.agents.length;
+      renderAll();
+    }
+
+    function nearestAssembliesFor(target, limit) { return nearbyAssembliesFor(target, limit); }
+    function recentR4Phrases(limit) {
+      return state.worldTextEvents
+        .filter((e) => e && e.chain && e.chain.r4_psychological)
+        .slice(0, limit || 4)
+        .map((e) => e.chain.r4_psychological);
+    }
+    function buildWorldingSystemPrompt(directive, isAdditive) {
+      const existing = state.assemblies.slice(0, 12).map((a) => ({ name: a.name, purpose: a.purpose, bounds: a.bounds }));
+      const sel = selectedAssembly();
+      const focus = sel ? { name: sel.name, purpose: sel.purpose, diagnostic: sel.diagnostic, bounds: sel.bounds } : null;
+      return [
+        WORLDING_ENGINE_PROMPT,
+        '',
+        'SCENE_CONTEXT (JSON):',
+        JSON.stringify({ mode: isAdditive ? 'additive' : 'base', directive, sceneLabel: state.stats.scene, selectedAssembly: focus, existingAssemblies: existing }, null, 2),
+        '',
+        'PROMPT_EXECUTION_NOTES:',
+        '- In additive mode, do not redraw existing entities; add only new complementary entities.',
+        '- Preserve style continuity with existing silhouettes.',
+        '- Favor image legibility over abstract decomposition jargon.'
+      ].join('\n');
+    }
+    function buildRippleSystemPrompt(vector, targetAssembly, x, y) {
+      const targetContext = targetAssembly ? { name: targetAssembly.name, purpose: targetAssembly.purpose, diagnostic: targetAssembly.diagnostic, bounds: targetAssembly.bounds } : null;
+      const nearby = targetAssembly ? nearestAssembliesFor(targetAssembly, 6) : [];
+      const recent = recentR4Phrases(6);
+      return [
+        RECURSIVE_VECTOR_PROMPT,
+        '',
+        'SCENE_CONTEXT (JSON):',
+        JSON.stringify({ sceneLabel: state.stats.scene, vector, target: targetContext, impact: { x, y }, nearbyAssemblies: nearby, recentR4Phrases: recent }, null, 2),
+        '',
+        'PROMPT_EXECUTION_NOTES:',
+        '- Use exact entity names from nearbyAssemblies when possible.',
+        '- Keep R4 in local sensor language (contact, pressure, sound, air, heat, footing, seams).',
+        '- Do not use generic societal or abstract systems filler if the scene gives concrete entities.'
+      ].join('\n');
+    }
+
+    async function callLLMJson(prompt, system) {
+      try {
+        if (window.RIPPLES_LLM && typeof window.RIPPLES_LLM.chatTextResponse === 'function' && typeof window.RIPPLES_LLM.extractJson === 'function') {
+          const resp = await window.RIPPLES_LLM.chatTextResponse({ prompt, system });
+          if (resp && resp.text) {
+            setAiRoute(resp.provider || 'AI_LINK');
+            return window.RIPPLES_LLM.extractJson(resp.text);
+          }
+        }
+        if (window.RIPPLES_LLM && typeof window.RIPPLES_LLM.chatJSON === 'function') {
+          const parsed = await window.RIPPLES_LLM.chatJSON({ prompt, system });
+          if (parsed) {
+            setAiRoute('AI_LINK');
+            return parsed;
+          }
+        }
+      } catch (e) {
+        console.warn('llm-compat failed, using fallback', e);
+      }
+      return null;
+    }
+
+    async function callGemini(prompt, system) {
+      const viaCompat = await callLLMJson(prompt, system);
+      if (viaCompat) return viaCompat;
+
+      const apiKey = window.GEMINI_API_KEY || '';
+      if (!apiKey) return null;
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=' + encodeURIComponent(apiKey);
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            systemInstruction: { parts: [{ text: system }] },
+            generationConfig: { responseMimeType: 'application/json' }
+          })
+        });
+        const data = await res.json();
+        const parsed = JSON.parse(data.candidates[0].content.parts[0].text);
+        setAiRoute('GEMINI_DIRECT');
+        return parsed;
+      } catch (e) {
+        console.warn('Gemini direct failed', e);
+        return null;
+      }
+    }
+
+    function addPointNorm(pts, bounds, nx, ny, rng, jx, jy) {
+      const jitterX = jx == null ? 0.015 : jx;
+      const jitterY = jy == null ? jitterX : jy;
+      const px = bounds.x1 + clamp(nx + (rng() - 0.5) * jitterX, 0, 1) * (bounds.x2 - bounds.x1);
+      const py = bounds.y1 + clamp(ny + (rng() - 0.5) * jitterY, 0, 1) * (bounds.y2 - bounds.y1);
+      pts.push({ x: round(px, 2), y: round(py, 2) });
+    }
+
+    function generateMissileSegmentPoints(bounds, count, kind, rng) {
+      const pts = [];
+      const n = Math.max(32, count || 48);
+      for (let i = 0; i < n; i++) {
+        const t = i / Math.max(1, n - 1);
+        if (kind === 'guidance') {
+          if (t < 0.5) {
+            const a = (t / 0.5) * Math.PI * 2;
+            addPointNorm(pts, bounds, 0.34 + Math.cos(a) * 0.22, 0.5 + Math.sin(a) * 0.28, rng, 0.012, 0.018);
+          } else if (t < 0.72) {
+            const u = (t - 0.5) / 0.22;
+            addPointNorm(pts, bounds, 0.34 + u * 0.54, 0.32, rng, 0.02, 0.014);
+          } else if (t < 0.94) {
+            const u = (t - 0.72) / 0.22;
+            addPointNorm(pts, bounds, 0.34 + u * 0.54, 0.68, rng, 0.02, 0.014);
+          } else {
+            const u = (t - 0.94) / 0.06;
+            addPointNorm(pts, bounds, 0.9 + u * 0.08, 0.5, rng, 0.012, 0.02);
+          }
+        } else if (kind === 'body') {
+          if (t < 0.6) {
+            const a = (t / 0.6) * Math.PI * 2;
+            addPointNorm(pts, bounds, 0.5 + Math.cos(a) * 0.44, 0.5 + Math.sin(a) * 0.26, rng, 0.01, 0.014);
+          } else if (t < 0.82) {
+            const u = (t - 0.6) / 0.22;
+            addPointNorm(pts, bounds, 0.1 + u * 0.8, 0.5, rng, 0.01, 0.02);
+          } else {
+            addPointNorm(pts, bounds, 0.12 + rng() * 0.76, 0.35 + rng() * 0.3, rng, 0.008, 0.012);
+          }
+        } else if (kind === 'motor') {
+          if (t < 0.5) {
+            const a = (t / 0.5) * Math.PI * 2;
+            addPointNorm(pts, bounds, 0.42 + Math.cos(a) * 0.34, 0.5 + Math.sin(a) * 0.24, rng, 0.012, 0.016);
+          } else if (t < 0.75) {
+            const u = (t - 0.5) / 0.25;
+            addPointNorm(pts, bounds, 0.54 + u * 0.26, 0.5, rng, 0.012, 0.02);
+          } else {
+            const u = (t - 0.75) / 0.25;
+            addPointNorm(pts, bounds, 0.82 + u * 0.12, 0.5 + (rng() - 0.5) * 0.3, rng, 0.01, 0.018);
+          }
+        } else if (kind === 'fins') {
+          const phase = i % 4;
+          if (phase === 0) {
+            addPointNorm(pts, bounds, 0.22 + rng() * 0.28, 0.18 + rng() * 0.18, rng, 0.012, 0.014);
+          } else if (phase === 1) {
+            addPointNorm(pts, bounds, 0.22 + rng() * 0.28, 0.82 - rng() * 0.18, rng, 0.012, 0.014);
+          } else if (phase === 2) {
+            addPointNorm(pts, bounds, 0.62 + rng() * 0.24, 0.28 + rng() * 0.16, rng, 0.012, 0.014);
+          } else {
+            addPointNorm(pts, bounds, 0.62 + rng() * 0.24, 0.72 - rng() * 0.16, rng, 0.012, 0.014);
+          }
+        } else {
+          addPointNorm(pts, bounds, rng(), rng(), rng, 0.02, 0.02);
+        }
+      }
+      return pts;
+    }
+
+    function buildPigeonMissileMockAssemblies(rng) {
+      const defs = [
+        {
+          name: 'Avian Guidance Compartment',
+          bounds: { x1: 8, y1: 39, x2: 31, y2: 57 },
+          color: '#9fc8ff',
+          arch: 'bird',
+          kind: 'guidance',
+          purpose: 'Houses the trained guidance avian, providing secure visual targeting and environmental control.',
+          diagnostic: 'Air presses one cheek harder than the other; bright motion keeps tugging my head left.'
+        },
+        {
+          name: 'Payload And Avionics Core',
+          bounds: { x1: 26, y1: 39, x2: 58, y2: 58 },
+          color: '#b6bec8',
+          arch: 'rocket',
+          kind: 'body',
+          purpose: 'Carries payload mass and the internal routing that passes force toward the rear.',
+          diagnostic: 'The long middle hums through my seams; one side tightens whenever the rear pushes harder.'
+        },
+        {
+          name: 'Solid-Fuel Rocket Motor',
+          bounds: { x1: 53, y1: 40, x2: 79, y2: 59 },
+          color: '#ff5a62',
+          arch: 'rocket',
+          kind: 'motor',
+          purpose: 'Produces the rearward thrust pulse that drives the body forward.',
+          diagnostic: 'Heat stacks behind me and the shake comes in fast bursts; the push does not stop when I want it to.'
+        },
+        {
+          name: 'Aerodynamic Control Surfaces',
+          bounds: { x1: 47, y1: 30, x2: 86, y2: 70 },
+          color: '#c7d0da',
+          arch: 'bird',
+          kind: 'fins',
+          purpose: 'Thin surfaces that bite the air to steer and stabilize the body.',
+          diagnostic: 'Air grabs the thin edges first; the pull swaps from top to bottom before the center can settle.'
+        }
+      ];
+      return defs.map(function (d, idx) {
+        const bounds = clampBounds(d.bounds);
+        return {
+          id: slugify(d.name) + '_' + String(idx + 1),
+          name: d.name,
+          color: d.color,
+          bounds: bounds,
+          rigidity: idx === 2 ? 0.92 : 0.78,
+          purpose: d.purpose,
+          diagnostic: d.diagnostic,
+          points: generateMissileSegmentPoints(bounds, idx === 3 ? 92 : 74, d.kind, rng),
+          archetype: d.arch
+        };
+      });
+    }
+
+    function buildDogTownMockAssemblies(rng) {
+      const defs = [
+        { name: 'Dog Pack', arch: 'dog', bounds: { x1: 18, y1: 38, x2: 44, y2: 59 }, color: '#9fd6ff' },
+        { name: 'Curb', arch: 'town', bounds: { x1: 10, y1: 57, x2: 84, y2: 66 }, color: '#b9c6d0' },
+        { name: 'Traffic Sign', arch: 'sign', bounds: { x1: 72, y1: 33, x2: 83, y2: 59 }, color: '#ff6f73' },
+        { name: 'Dog House', arch: 'house', bounds: { x1: 12, y1: 63, x2: 30, y2: 80 }, color: '#d8c3a5' },
+        { name: 'Disrupted Traffic', arch: 'vehicle', bounds: { x1: 56, y1: 49, x2: 84, y2: 64 }, color: '#c7b8ff' }
+      ];
+      return defs.map(function (d, idx) {
+        const bounds = clampBounds({
+          x1: d.bounds.x1 + (rng() - 0.5) * 1.4,
+          y1: d.bounds.y1 + (rng() - 0.5) * 1.4,
+          x2: d.bounds.x2 + (rng() - 0.5) * 1.4,
+          y2: d.bounds.y2 + (rng() - 0.5) * 1.4
+        });
+        return {
+          id: slugify(d.name) + '_' + String(idx + 1),
+          name: d.name,
+          color: d.color,
+          bounds: bounds,
+          rigidity: round(0.66 + rng() * 0.2, 2),
+          purpose: defaultPurpose({ name: d.name, archetype: d.arch }),
+          diagnostic: defaultDiagnostic({ name: d.name, archetype: d.arch }),
+          points: generateArchetypePoints(bounds, d.arch === 'town' ? 84 : 62, d.arch, rng, d.name),
+          archetype: d.arch
+        };
+      });
+    }
+
+    function mockWorlding(directive, isAdditive) {
+      const seed = hashString(String(directive) + '|' + (isAdditive ? 'A' : 'B') + '|' + Date.now());
+      const rng = mulberry32(seed);
+      const nounBase = String(directive || 'field').toLowerCase();
+      const subjectName = extractDirectiveSubject(directive);
+      const sceneDog = /dog|canine|pack/.test(nounBase);
+      const sceneFloodedMarket = /flood.*market|market.*flood|flooded market/.test(nounBase);
+      const scenePigeonMissile = /pigeon.*missile|guided missile|missile.*pigeon/.test(nounBase);
+      if (!isAdditive && scenePigeonMissile) {
+        return {
+          assemblies: buildPigeonMissileMockAssemblies(rng),
+          assemblyStatus: 'mock composite worlding // pigeon guided missile'
+        };
+      }
+      if (!isAdditive && sceneDog) {
+        return {
+          assemblies: buildDogTownMockAssemblies(rng),
+          assemblyStatus: 'mock composite worlding // dog town'
+        };
+      }
+      let presets;
+      if (sceneDog) presets = ['Dog Pack', 'Curb', 'Traffic Sign', 'Dog House', 'Disrupted Traffic', 'Townsfolk'];
+      else if (sceneFloodedMarket) presets = ['Market Stall', 'Flood Channel', 'Walkway', 'Vendor Crowd', 'Cart Vehicle', 'Signal Pole'];
+      else if (scenePigeonMissile) presets = ['Pigeon Fuselage', 'Guidance Compartment', 'Rocket Motor', 'Control Fins', 'Payload Housing'];
+      else if (subjectName) presets = [subjectName];
+      else presets = ['Main Structure', 'Route Lanes', 'Boundary Sign', 'Crowd', 'Vehicle'];
+
+      const count = Math.min(presets.length, isAdditive ? 1 + Math.floor(rng() * 2) : 4 + Math.floor(rng() * 2));
+      const assemblies = [];
+      const anchor = selectedAssembly();
+      for (let i = 0; i < count; i++) {
+        const name = presets[i % presets.length];
+        const arch = inferAssemblyArchetype(name, '', nounBase);
+        const w = clamp((arch === 'sign' ? 10 : arch === 'dog' ? 20 : arch === 'town' ? 24 : arch === 'rocket' ? 16 : 14) + rng() * 6, 8, 34);
+        const h = clamp((arch === 'sign' ? 22 : arch === 'rocket' ? 26 : arch === 'dog' ? 12 : arch === 'town' ? 14 : 12) + rng() * 6, 8, 30);
+        let x1, y1;
+        if (isAdditive && anchor) {
+          const ac = assemblyCenter(anchor);
+          x1 = clamp(ac.x + (rng() - 0.5) * 20 - w / 2, 2, 98 - w);
+          y1 = clamp(ac.y + (rng() - 0.5) * 16 - h / 2, 2, 98 - h);
+        } else {
+          x1 = clamp(8 + rng() * (84 - w), 2, 98 - w);
+          y1 = clamp(10 + rng() * (78 - h), 2, 98 - h);
+        }
+        const bounds = clampBounds({ x1, y1, x2: x1 + w, y2: y1 + h });
+        const points = generateArchetypePoints(bounds, clamp(Math.round(46 + rng() * 54), 40, 120), arch, rng, name);
+        assemblies.push({
+          id: slugify(name) + '_' + Math.floor(rng() * 9999).toString().padStart(4, '0'),
+          name,
+          color: defaultColorForArchetype(arch),
+          bounds,
+          rigidity: round(0.6 + rng() * 0.3, 2),
+          purpose: defaultPurpose({ name, archetype: arch }),
+          diagnostic: defaultDiagnostic({ name, archetype: arch }),
+          points
+        });
+      }
+      return { assemblies, assemblyStatus: 'mock worlding complete' };
+    }
+
+    function mockRipple(vector, targetAssembly, x, y) {
+      const targetName = targetAssembly ? targetAssembly.name : 'GLOBAL_GRID';
+      const nearby = targetAssembly ? nearestAssembliesFor(targetAssembly, 3) : [];
+      const n0 = nearby[0] ? nearby[0].name : 'the curb';
+      const n1 = nearby[1] ? nearby[1].name : 'the route';
+      const isDog = /dog|pack|canine/i.test((targetAssembly && targetAssembly.name) || state.stats.scene);
+      return {
+        recursiveChain: {
+          stone: 'The Jockey applied ' + vector + ' force to ' + targetName + '.',
+          r1_physical: 'Therefore the impact shifts local load through the nearest surfaces, joints, and contact points.',
+          r2_infrastructure: 'Therefore ' + n0 + ' and ' + n1 + ' absorb and redirect the disturbance into movement lanes and edges.',
+          r3_power: 'Therefore access and movement advantage shift toward whatever path can hold the new pressure without breaking.',
+          r4_psychological: isDog
+            ? 'Therefore smell sharpens, paws read heat in the ground, and the next route is chosen before the eyes finish sorting the scene.'
+            : 'Therefore pressure, noise, and footing change at once, and the next move is felt before it is explained.',
+          fracturePoint: 'Impact shell at X:' + x + ', Y:' + y + ' // recursive stack confuses adaptation with damage.'
+        }
+      };
+    }
+
+    async function handleDirectiveSubmit(e) {
+      if (e) e.preventDefault();
+      const text = String(els.directiveInput.value || '').trim();
+      if (!text || state.isProcessing) return;
+      state.directiveInput = text;
+      state.isProcessing = true;
+      renderControls();
+      audio.init();
+      audio.play('chat');
+
+      const isAdditive = isExplicitAdditivePrompt(text);
+      const contextPrefix = isAdditive
+        ? 'ADDITIVE_SCULPT:: Existing assemblies: ' + state.assemblies.map((a) => a.name).join(', ') + '. Generate ONLY the new requested assembly matching the style. Directive: '
+        : 'ASSEMBLE_NEW_FIELD:: ';
+
+      const systemPrompt = buildWorldingSystemPrompt(text, isAdditive);
+      let result = await callGemini(contextPrefix + text, systemPrompt);
+      if (!result || !Array.isArray(result.assemblies)) {
+        if (ALLOW_MOCK_FALLBACK) {
+          setAiRoute('MOCK_LINK');
+          result = mockWorlding(text, isAdditive);
+        } else {
+          setAiRoute('NO_REAL_RESPONSE');
+          pushSystemEvent('REAL_MODEL_REQUIRED :: no provider response. Configure API (llm-compat/api.md) and retry.');
+          state.isProcessing = false;
+          renderAll();
+          return;
+        }
+      }
+      const normalized = normalizeAssemblies(result.assemblies, text);
+      if (normalized.length) {
+        if (isAdditive) {
+          state.assemblies = state.assemblies.concat(normalized);
+          distributeAgentsToAssemblies(normalized, true);
+        } else {
+          state.assemblies = normalized;
+          distributeAgentsToAssemblies(normalized, false);
+          state.stats.scene = text.toUpperCase();
+        }
+        state.selectedAssemblyId = normalized[0].id;
+        state.worldTextEvents = [{ id: nowId(), type: 'DIRECTIVE', content: text }].concat(state.worldTextEvents).slice(0, 10);
+        audio.play('snap');
+      }
+
+      state.isProcessing = false;
+      els.directiveInput.value = '';
+      state.directiveInput = '';
+      renderAll();
+    }
+
+    async function triggerVectorRipple(vector, targetAssembly, x, y) {
+      if (state.isProcessing) return;
+      state.isProcessing = true;
+      renderControls();
+      const prompt = 'Vector: ' + vector + '. Target: ' + (targetAssembly ? targetAssembly.name : 'Unknown coordinates') + '. Location: X:' + x + ', Y:' + y + '.';
+      const systemPrompt = buildRippleSystemPrompt(vector, targetAssembly, x, y);
+      let result = await callGemini(prompt, systemPrompt);
+      if (!result || !result.recursiveChain) {
+        if (ALLOW_MOCK_FALLBACK) {
+          setAiRoute('MOCK_LINK');
+          result = mockRipple(vector, targetAssembly, x, y);
+        } else {
+          setAiRoute('NO_REAL_RESPONSE');
+          pushSystemEvent('REAL_MODEL_REQUIRED :: ripple blocked (no provider response).');
+          state.isProcessing = false;
+          renderControls();
+          renderEventList();
+          renderStats();
+          return;
+        }
+      }
+      if (result && result.recursiveChain) {
+        state.worldTextEvents = [{
+          id: nowId(),
+          tick: sim.ticks,
+          target: targetAssembly ? targetAssembly.name : 'GLOBAL_GRID',
+          vector: vector,
+          chain: result.recursiveChain
+        }].concat(state.worldTextEvents).slice(0, 10);
+        audio.play('fracture');
+      }
+      state.isProcessing = false;
+      renderControls();
+      renderEventList();
+    }
+
+    function tickSim() {
+      sim.ticks++;
+      const cohesion = state.settings.cohesion;
+      const precision = state.settings.precision;
+      let totalDist = 0;
+      let trackedCount = 0;
+
+      sim.forceFields = sim.forceFields.filter((f) => f.life > 0);
+      sim.forceFields.forEach((f) => { f.life -= 0.02; f.radius += f.expansionRate; });
+
+      sim.agents.forEach((a) => {
+        let vectorForce = { x: 0, y: 0 };
+        let isDisturbed = false;
+
+        sim.forceFields.forEach((f) => {
+          const dist = vec2.dist(f.pos, a.pos);
+          if (dist < f.radius && dist > f.radius - 10) {
+            isDisturbed = true;
+            a.locked = false;
+            const dir = vec2.norm(vec2.sub(a.pos, f.pos));
+            if (f.type === 'GOAL') vectorForce = vec2.add(vectorForce, vec2.mult(dir, -0.8 * f.power));
+            else if (f.type === 'OBSTACLE') vectorForce = vec2.add(vectorForce, vec2.mult(dir, 1.5 * f.power));
+            else if (f.type === 'SHIFT') vectorForce = vec2.add(vectorForce, { x: -dir.y * f.power, y: dir.x * f.power });
+          }
+        });
+
+        let targetForce = { x: 0, y: 0 };
+        if (a.targetPos && !isDisturbed) {
+          trackedCount++;
+          const diff = vec2.sub(a.targetPos, a.pos);
+          const dist = vec2.dist(a.targetPos, a.pos);
+          totalDist += dist;
+          if (dist < 0.5) {
+            a.locked = true;
+            a.vel = { x: 0, y: 0 };
+            a.pos = { x: a.targetPos.x, y: a.targetPos.y };
+          } else {
+            a.locked = false;
+            targetForce = vec2.mult(vec2.norm(diff), 0.3 * cohesion);
+          }
+        } else if (!isDisturbed) {
+          a.vel = vec2.mult(a.vel, 0.8);
+        }
+
+        const friction = a.locked ? 0.0 : 0.85;
+        a.vel = vec2.add(a.vel, vectorForce);
+        a.vel.x = (a.vel.x + targetForce.x + (Math.random() - 0.5) * (precision / 100)) * friction;
+        a.vel.y = (a.vel.y + targetForce.y + (Math.random() - 0.5) * (precision / 100)) * friction;
+        a.pos.x = (a.pos.x + a.vel.x + sim.w) % sim.w;
+        a.pos.y = (a.pos.y + a.vel.y + sim.h) % sim.h;
+      });
+
+      const coherence = trackedCount > 0 ? Math.max(0, 100 - (totalDist / trackedCount) * 8) : 0;
+      if (sim.ticks % 10 === 0) {
+        state.stats.pop = sim.agents.length;
+        state.stats.coherence = coherence;
+        renderStats();
+      }
+    }
+
+    function withAlpha(hex, alpha) {
+      const m = String(hex || '').match(/^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
+      if (!m) return 'rgba(74,246,38,' + alpha + ')';
+      return 'rgba(' + parseInt(m[1], 16) + ',' + parseInt(m[2], 16) + ',' + parseInt(m[3], 16) + ',' + alpha + ')';
+    }
+
+    function drawSim(ctx, w, h) {
+      const sx = w / sim.w;
+      const sy = h / sim.h;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#010501';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = '#051205';
+      ctx.lineWidth = 0.5;
+      for (let i = 0; i < w; i += w / 10) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke();
+      }
+      for (let i = 0; i < h; i += h / 8) {
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(w, i); ctx.stroke();
+      }
+
+      state.assemblies.forEach((a) => {
+        const isSelected = a.id === state.selectedAssemblyId;
+        const x1 = (a.bounds.x1 / 100) * w;
+        const y1 = (a.bounds.y1 / 100) * h;
+        const x2 = (a.bounds.x2 / 100) * w;
+        const y2 = (a.bounds.y2 / 100) * h;
+        if (isSelected) {
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+          ctx.fillStyle = withAlpha(a.color, 0.12);
+          ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+          ctx.beginPath();
+          ctx.moveTo(x1, y1 + (y2 - y1) / 2); ctx.lineTo(x2, y1 + (y2 - y1) / 2);
+          ctx.moveTo(x1 + (x2 - x1) / 2, y1); ctx.lineTo(x1 + (x2 - x1) / 2, y2);
+          ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+          ctx.stroke();
+          ctx.fillStyle = '#fff';
+          ctx.font = '10px monospace';
+          ctx.fillText('[' + String(a.name || '').toUpperCase() + ']', x1, y1 - 6);
+        } else if (!state.selectedAssemblyId) {
+          ctx.strokeStyle = withAlpha(a.color, 0.22);
+          ctx.lineWidth = 0.5;
+          ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+        }
+      });
+
+      sim.agents.forEach((a) => {
+        const isFocused = state.selectedAssemblyId && a.assemblyId === state.selectedAssemblyId;
+        const isDimmed = state.selectedAssemblyId && a.assemblyId !== state.selectedAssemblyId;
+        ctx.globalAlpha = isDimmed ? 0.15 : 1;
+        ctx.fillStyle = a.color;
+        ctx.beginPath();
+        ctx.arc(a.pos.x * sx, a.pos.y * sy, a.locked ? 1.5 : 1, 0, Math.PI * 2);
+        if (isFocused) {
+          ctx.shadowBlur = 10;
+          ctx.shadowColor = '#fff';
+        } else {
+          ctx.shadowBlur = 0;
+        }
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+      ctx.shadowBlur = 0;
+
+      sim.forceFields.forEach((f) => {
+        ctx.beginPath();
+        ctx.arc(f.pos.x * sx, f.pos.y * sy, f.radius * sx, 0, Math.PI * 2);
+        if (f.type === 'GOAL') ctx.strokeStyle = 'rgba(255, 215, 0, ' + f.life + ')';
+        if (f.type === 'OBSTACLE') ctx.strokeStyle = 'rgba(255, 51, 51, ' + f.life + ')';
+        if (f.type === 'SHIFT') ctx.strokeStyle = 'rgba(0, 255, 255, ' + f.life + ')';
+        ctx.lineWidth = 2 * f.life;
+        ctx.stroke();
+      });
+    }
+
+    function loop(ts) {
+      if (!sim.lastTime) sim.lastTime = ts;
+      const dt = ts - sim.lastTime;
+      sim.lastTime = ts;
+      if (dt > 0) {
+        state.frameTimes.push(1000 / dt);
+        if (state.frameTimes.length > 20) state.frameTimes.shift();
+        if (sim.ticks % 20 === 0 && state.frameTimes.length) {
+          const avg = state.frameTimes.reduce((a, b) => a + b, 0) / state.frameTimes.length;
+          state.stats.fps = avg;
+        }
+      }
+      tickSim();
+      const ctx = els.simCanvas.getContext('2d');
+      if (ctx) drawSim(ctx, els.simCanvas.width, els.simCanvas.height);
+      requestAnimationFrame(loop);
+    }
+
+    function resizeCanvas() {
+      const rect = els.simCanvas.getBoundingClientRect();
+      const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      const w = Math.max(320, Math.floor(rect.width * dpr));
+      const h = Math.max(240, Math.floor(rect.height * dpr));
+      if (els.simCanvas.width !== w || els.simCanvas.height !== h) {
+        els.simCanvas.width = w;
+        els.simCanvas.height = h;
+      }
+    }
+
+    function renderStats() {
+      els.sceneLabel.textContent = state.stats.scene || 'IDLE';
+      els.coherenceValue.textContent = Number(state.stats.coherence || 0).toFixed(1) + '%';
+      els.coherenceValue.classList.toggle('good', Number(state.stats.coherence || 0) > 95);
+      if (els.routeValue) {
+        const route = String(state.aiRoute || 'BOOT').toUpperCase();
+        els.routeValue.textContent = route;
+        els.routeValue.classList.remove('mock', 'live', 'warn');
+        if (/MOCK/.test(route)) els.routeValue.classList.add('mock');
+        else if (/OPENAI|GEMINI|LOCAL|AI_LINK/.test(route)) els.routeValue.classList.add('live');
+        else els.routeValue.classList.add('warn');
+      }
+    }
+
+    function renderAssemblyList() {
+      const counts = countAgentsByAssembly();
+      const frag = document.createDocumentFragment();
+
+      const globalBtn = document.createElement('button');
+      globalBtn.type = 'button';
+      globalBtn.className = 'assembly-global' + (state.selectedAssemblyId == null ? ' active' : '');
+      globalBtn.textContent = 'GLOBAL_FIELD_VIEW';
+      globalBtn.addEventListener('click', function () {
+        state.selectedAssemblyId = null;
+        renderAssemblyList();
+        renderFocusOverlay();
+      });
+      frag.appendChild(globalBtn);
+
+      state.assemblies.forEach((a) => {
+        const card = document.createElement('div');
+        card.className = 'assembly-card' + (state.selectedAssemblyId === a.id ? ' active' : '');
+        card.addEventListener('click', function () {
+          state.selectedAssemblyId = a.id;
+          renderAssemblyList();
+          renderFocusOverlay();
+        });
+
+        const top = document.createElement('div'); top.className = 'assembly-top';
+        const name = document.createElement('div'); name.className = 'assembly-name'; name.textContent = a.name;
+        const sw = document.createElement('div'); sw.className = 'swatch'; sw.style.backgroundColor = a.color;
+        top.appendChild(name); top.appendChild(sw);
+
+        const purpose = document.createElement('div'); purpose.className = 'assembly-purpose'; purpose.textContent = (a.purpose || '') + (counts[a.id] ? (' // dots:' + counts[a.id]) : '');
+
+        card.appendChild(top);
+        card.appendChild(purpose);
+        if (state.selectedAssemblyId === a.id) {
+          const tag = document.createElement('div'); tag.className = 'assembly-tag'; tag.textContent = 'FOCUSED';
+          card.appendChild(tag);
+        }
+        frag.appendChild(card);
+      });
+
+      els.assemblyList.innerHTML = '';
+      els.assemblyList.appendChild(frag);
+    }
+
+    function renderFocusOverlay() {
+      const a = selectedAssembly();
+      if (!a) { els.focusOverlay.classList.add('hidden'); return; }
+      els.focusTitle.textContent = 'FOCUS::' + String(a.name || '').toUpperCase();
+      els.focusDiag.textContent = '"' + String(a.diagnostic || '') + '"';
+      els.focusOverlay.classList.remove('hidden');
+    }
+
+    function chainRow(kind, label, text, italic) {
+      const row = document.createElement('div'); row.className = 'chain-row ' + kind;
+      const arrow = document.createElement('div'); arrow.className = 'arrow'; arrow.textContent = kind === 'l0' ? '>' : 'L';
+      const body = document.createElement('div');
+      const k = document.createElement('div'); k.className = 'k'; k.textContent = label;
+      const v = document.createElement('div'); v.className = 'v'; v.textContent = text || '';
+      if (italic) v.style.fontStyle = 'italic';
+      body.appendChild(k); body.appendChild(v);
+      row.appendChild(arrow); row.appendChild(body);
+      return row;
+    }
+
+    function renderEventList() {
+      els.eventList.innerHTML = '';
+      if (!state.worldTextEvents.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.innerHTML = 'Strike elements with Vector Tools<br>to calculate physical ripples.';
+        els.eventList.appendChild(empty);
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      state.worldTextEvents.forEach((e) => {
+        if (e.type === 'SYSTEM') {
+          const wrap = document.createElement('div'); wrap.className = 'evt-directive system';
+          wrap.innerHTML = '<div class="k">SYSTEM</div><div class="v"></div>';
+          wrap.querySelector('.v').textContent = e.content || '';
+          frag.appendChild(wrap);
+          return;
+        }
+        if (e.type === 'DIRECTIVE') {
+          const wrap = document.createElement('div'); wrap.className = 'evt-directive';
+          wrap.innerHTML = '<div class="k">JOCKEY_INPUT</div><div class="v"></div>';
+          wrap.querySelector('.v').textContent = e.content || '';
+          frag.appendChild(wrap);
+          return;
+        }
+        if (!e.chain) return;
+        const wrap = document.createElement('div'); wrap.className = 'evt';
+        const head = document.createElement('div');
+        head.className = 'evt-head ' + (e.vector === 'GOAL' ? 'goal' : e.vector === 'OBSTACLE' ? 'obstacle' : 'shift');
+        head.textContent = 'RIPPLE_TICK_' + e.tick + ' // TRGT::' + (e.target || 'GLOBAL_GRID');
+
+        const chain = document.createElement('div'); chain.className = 'chain';
+        chain.appendChild(chainRow('l0', 'L0_THE_STONE', e.chain.stone || '', true));
+        chain.appendChild(chainRow('r1', 'R1_PHYSICAL', e.chain.r1_physical || ''));
+        chain.appendChild(chainRow('r2', 'R2_INFRASTRUCTURE', e.chain.r2_infrastructure || ''));
+        chain.appendChild(chainRow('r3', 'R3_POWER', e.chain.r3_power || ''));
+        chain.appendChild(chainRow('r4', 'R4_PSYCHOLOGICAL', e.chain.r4_psychological || '', true));
+        chain.appendChild(chainRow('fracture', 'FRACTURE_POINT', e.chain.fracturePoint || ''));
+
+        wrap.appendChild(head);
+        wrap.appendChild(chain);
+        frag.appendChild(wrap);
+      });
+      els.eventList.appendChild(frag);
+    }
+
+    function renderToolPalette() {
+      els.vectorPalette.querySelectorAll('[data-tool]').forEach((btn) => {
+        const tool = btn.getAttribute('data-tool');
+        btn.classList.toggle('active', tool === state.activeTool);
+      });
+      els.simCanvas.classList.toggle('vector-cursor', state.activeTool !== 'SELECT');
+    }
+
+    function renderControls() {
+      const busy = !!state.isProcessing;
+      els.directiveInput.disabled = busy;
+      els.executeBtn.disabled = busy;
+      els.executeBtn.textContent = busy ? 'EXECUTING...' : 'EXECUTE';
+      els.directiveIcon.classList.toggle('processing', busy);
+      els.directiveIcon.textContent = busy ? '[*]' : '>_';
+      const sel = selectedAssembly();
+      const typed = String(els.directiveInput.value || state.directiveInput || '');
+      const additiveIntent = isExplicitAdditivePrompt(typed);
+      els.additiveBadge.classList.toggle('hidden', !sel);
+      if (sel) els.additiveBadge.textContent = additiveIntent ? '+ ADDITIVE_MODE' : 'TARGET_SELECTED // PREFIX ADD';
+      els.cohesionVal.textContent = Number(state.settings.cohesion).toFixed(1);
+      els.cohesionSlider.value = String(state.settings.cohesion);
+      els.densityVal.textContent = String(state.settings.agentCount);
+      els.densitySlider.value = String(state.settings.agentCount);
+      els.directiveInput.placeholder = busy
+        ? 'ARCHITECTING_REALITY...'
+        : sel
+          ? 'TARGET_SELECTED::[' + String(sel.name || '').toUpperCase() + '] // prefix "add" to append (e.g. add curb lane, bins, fence)...'
+          : 'GENERATE_BASE_REALITY (e.g. dog town, flooded market, pigeon guided missile)...';
+    }
+
+    function renderAll() {
+      renderStats();
+      renderControls();
+      renderToolPalette();
+      renderAssemblyList();
+      renderFocusOverlay();
+      renderEventList();
+    }
+
+    function handleCanvasClick(ev) {
+      const rect = els.simCanvas.getBoundingClientRect();
+      const mx = ((ev.clientX - rect.left) / rect.width) * 100;
+      const my = ((ev.clientY - rect.top) / rect.height) * 100;
+      audio.init();
+
+      if (state.activeTool === 'SELECT') {
+        const clicked = state.assemblies.find((a) => mx >= a.bounds.x1 && mx <= a.bounds.x2 && my >= a.bounds.y1 && my <= a.bounds.y2);
+        if (clicked) {
+          audio.play('chat');
+          state.selectedAssemblyId = clicked.id;
+        } else {
+          state.selectedAssemblyId = null;
+        }
+        renderAssemblyList();
+        renderFocusOverlay();
+        return;
+      }
+
+      let tone = 'vector_goal';
+      if (state.activeTool === 'OBSTACLE') tone = 'vector_obstacle';
+      if (state.activeTool === 'SHIFT') tone = 'vector_shift';
+      audio.play(tone);
+
+      sim.forceFields.push({
+        pos: { x: mx, y: my },
+        type: state.activeTool,
+        radius: 0,
+        expansionRate: 2,
+        power: 1.5,
+        life: 1.0
+      });
+
+      const hit = state.assemblies.find((a) => mx >= a.bounds.x1 && mx <= a.bounds.x2 && my >= a.bounds.y1 && my <= a.bounds.y2);
+      triggerVectorRipple(state.activeTool, hit, mx.toFixed(1), my.toFixed(1));
+      state.activeTool = 'SELECT';
+      renderToolPalette();
+    }
+
+    function bindEvents() {
+      els.flushBtn.addEventListener('click', initSim);
+      els.directiveForm.addEventListener('submit', handleDirectiveSubmit);
+      els.directiveInput.addEventListener('input', renderControls);
+      els.cohesionSlider.addEventListener('input', function () {
+        state.settings.cohesion = parseFloat(this.value);
+        renderControls();
+      });
+      els.densitySlider.addEventListener('change', function () {
+        const next = parseInt(this.value, 10) || 1200;
+        state.settings.agentCount = next;
+        initSim();
+      });
+      els.vectorPalette.querySelectorAll('[data-tool]').forEach((btn) => {
+        btn.addEventListener('click', function () {
+          state.activeTool = btn.getAttribute('data-tool') || 'SELECT';
+          renderToolPalette();
+        });
+      });
+      els.simCanvas.addEventListener('click', handleCanvasClick);
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('keydown', function (e) {
+        if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+        const k = String(e.key || '').toLowerCase();
+        if (k === 'g') { state.activeTool = 'GOAL'; renderToolPalette(); }
+        if (k === 'o') { state.activeTool = 'OBSTACLE'; renderToolPalette(); }
+        if (k === 's') { state.activeTool = 'SHIFT'; renderToolPalette(); }
+        if (k === 'escape') { state.activeTool = 'SELECT'; renderToolPalette(); }
+      });
+    }
+
+    function seedDemoIfEmpty() {
+      if (!AUTO_SEED_MOCK_DEMO) return;
+      if (state.assemblies.length) return;
+      setAiRoute('MOCK_DEMO');
+      const demo = mockWorlding('pigeon guided missile', false);
+      state.assemblies = normalizeAssemblies(demo.assemblies, 'pigeon guided missile');
+      state.stats.scene = 'A PIGEON GUIDED MISSILE';
+      state.selectedAssemblyId = state.assemblies[0] ? state.assemblies[0].id : null;
+      distributeAgentsToAssemblies(state.assemblies, false);
+      renderAll();
+    }
+
+    bindEvents();
+    renderAll();
+    resizeCanvas();
+    initSim();
+    seedDemoIfEmpty();
+    requestAnimationFrame(loop);
+  })();
+  </script>
+</body>
+</html>

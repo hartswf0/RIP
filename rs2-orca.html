@@ -1,0 +1,4000 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RS2-ORCA // Reality Sculptor</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23010501'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%234af626'/%3E%3C/svg%3E" />
+  <script src="llm-compat.js"></script>
+  <style>
+    :root {
+      --bg: #010501;
+      --bg2: #030603;
+      --panel: rgba(0,0,0,0.58);
+      --grid: rgba(6, 24, 6, 0.92);
+      --fg: #4af626;
+      --fg-dim: #1e5c12;
+      --fg-mid: #76c96c;
+      --fg-soft: #bfffb7;
+      --fg-soft2: #d8ffd2;
+      --white: #f3fff0;
+      --gold: #ffd700;
+      --red: #ff3333;
+      --cyan: #00ffff;
+      --danger: #ff5656;
+      --border: 1px solid rgba(30, 92, 18, 0.65);
+      --shadow: 0 0 18px rgba(74, 246, 38, 0.06);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+    }
+
+    * { box-sizing: border-box; }
+    button, input, select, textarea { touch-action: manipulation; }
+    html, body { margin: 0; width: 100%; height: 100%; background: var(--bg); color: var(--fg); }
+    body {
+      font-family: var(--mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      overflow: hidden;
+      letter-spacing: 0.03em;
+      background:
+        radial-gradient(circle at 20% 10%, rgba(74,246,38,0.04), transparent 35%),
+        radial-gradient(circle at 80% 80%, rgba(0,255,255,0.04), transparent 30%),
+        var(--bg);
+    }
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(rgba(255,255,255,0.02) 50%, rgba(0,0,0,0.02) 50%);
+      background-size: 100% 3px;
+      opacity: 0.28;
+      z-index: 999;
+    }
+
+    .app { display: flex; flex-direction: column; height: 100%; }
+    .topbar {
+      height: 54px;
+      flex: 0 0 auto;
+      border-bottom: var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      background: rgba(0,0,0,0.78);
+      box-shadow: var(--shadow);
+      z-index: 10;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      font-weight: 900;
+      letter-spacing: 0.22em;
+    }
+    .brand .tag { color: var(--gold); }
+    .brand .scene {
+      color: var(--white);
+      text-decoration: underline;
+      text-underline-offset: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 48vw;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .metric {
+      border: var(--border);
+      background: rgba(5,10,5,0.7);
+      padding: 6px 8px;
+      font-weight: 800;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .metric .label { color: var(--fg-mid); letter-spacing: 0.14em; text-shadow: 0 0 6px rgba(74,246,38,0.08); }
+    .metric .value { color: var(--fg); }
+    .metric .value.good { background: var(--gold); color: #000; padding: 2px 6px; }
+
+    .btn {
+      border: var(--border);
+      background: rgba(0,0,0,0.38);
+      color: var(--fg-dim);
+      padding: 8px 10px;
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      transition: 140ms ease;
+    }
+    .btn:hover:not(:disabled) { color: var(--fg); border-color: rgba(74,246,38,0.8); }
+    .btn:disabled { opacity: 0.4; cursor: default; }
+    .btn.warn { color: var(--danger); border-color: rgba(255,86,86,0.35); }
+    .btn.gold { color: var(--gold); }
+    .btn.active { color: var(--white); border-color: var(--white); background: rgba(255,255,255,0.07); }
+
+    .main {
+      min-height: 0;
+      flex: 1 1 auto;
+      display: grid;
+      grid-template-columns: 300px 1fr 470px;
+      overflow: hidden;
+    }
+    .panel {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: rgba(0,0,0,0.3);
+    }
+    .panel + .panel { border-left: var(--border); }
+    .panel-head {
+      padding: 12px 14px;
+      border-bottom: var(--border);
+      background: rgba(30,92,18,0.1);
+      color: var(--gold);
+      font-weight: 900;
+      letter-spacing: 0.2em;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .panel-head .icon { color: var(--fg-mid); font-size: 9px; }
+
+    .scroll { overflow: auto; min-height: 0; }
+    .scroll::-webkit-scrollbar { width: 4px; height: 4px; }
+    .scroll::-webkit-scrollbar-thumb { background: var(--fg-dim); }
+    .scroll::-webkit-scrollbar-track { background: #010501; }
+
+    .struct-ops {
+      border-bottom: var(--border);
+      padding: 8px 10px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      background: rgba(5,10,5,0.72);
+    }
+    .struct-group {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--fg-soft);
+      font-size: 8px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      padding-top: 2px;
+    }
+    .struct-group .mini {
+      color: rgba(74,246,38,0.55);
+      letter-spacing: 0.08em;
+      font-size: 7px;
+    }
+    .struct-op {
+      border: 1px solid rgba(30,92,18,0.5);
+      background: rgba(0,0,0,0.35);
+      color: var(--fg-soft);
+      padding: 6px 6px;
+      font: inherit;
+      font-weight: 900;
+      font-size: 8px;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      transition: 140ms ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 28px;
+      text-align: center;
+    }
+    .struct-op .op-ico { color: rgba(255,255,255,0.75); font-size: 7px; letter-spacing: 0.02em; }
+    .struct-op .op-txt { white-space: nowrap; }
+    .struct-op:hover:not(:disabled) { color: var(--fg); border-color: rgba(74,246,38,0.7); }
+    .struct-op:disabled { opacity: 0.35; cursor: default; }
+    .struct-op.warn { color: var(--danger); border-color: rgba(255,86,86,0.35); }
+    .struct-op.merge-armed { color: var(--white); border-color: rgba(255,215,0,0.65); box-shadow: inset 0 0 0 1px rgba(255,215,0,0.2); }
+    .struct-op.scene-flow { color: #bfe8ff; border-color: rgba(120,190,255,0.25); }
+    .struct-op.scene-flow.active { color: var(--white); border-color: rgba(0,255,255,0.65); box-shadow: inset 0 0 0 1px rgba(0,255,255,0.18); }
+    .struct-op.scene-flow.critical { color: #fff2a6; border-color: rgba(255,215,0,0.35); }
+    .struct-status {
+      grid-column: 1 / -1;
+      color: var(--fg-soft);
+      font-size: 8px;
+      line-height: 1.42;
+      letter-spacing: 0.06em;
+      min-height: 12px;
+      text-shadow: 0 0 8px rgba(74,246,38,0.08);
+    }
+    .struct-legend {
+      grid-column: 1 / -1;
+      color: rgba(191,255,183,0.78);
+      font-size: 7px;
+      line-height: 1.35;
+      letter-spacing: 0.06em;
+      text-transform: none;
+    }
+
+    .assembly-list { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .assembly-global,
+    .assembly-card {
+      border: 1px solid rgba(30,92,18,0.4);
+      background: rgba(0,0,0,0.28);
+      color: var(--fg-mid);
+      padding: 9px 10px;
+      text-align: left;
+      transition: 140ms ease;
+      cursor: pointer;
+      width: 100%;
+      font: inherit;
+      text-transform: uppercase;
+    }
+    .assembly-global:hover,
+    .assembly-card:hover { border-color: rgba(74,246,38,0.7); color: var(--fg); }
+    .assembly-global.active,
+    .assembly-card.active {
+      border-color: var(--white);
+      color: var(--white);
+      background: rgba(255,255,255,0.05);
+      box-shadow: 0 0 16px rgba(255,255,255,0.06);
+    }
+    .assembly-card.merge-armed { border-color: rgba(255,215,0,0.65); }
+    .assembly-card { position: relative; padding: 11px; }
+    .assembly-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-bottom: 7px; }
+    .assembly-name { color: var(--fg); font-weight: 900; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .assembly-card.active .assembly-name { color: var(--white); }
+    .swatch { width: 10px; height: 10px; border: 1px solid rgba(255,255,255,0.2); flex: 0 0 auto; }
+    .assembly-purpose { color: var(--fg-mid); font-size: 9px; line-height: 1.42; font-weight: 800; text-shadow: 0 0 8px rgba(74,246,38,0.05); }
+    .assembly-meta { margin-top: 6px; display: flex; justify-content: space-between; gap: 6px; font-size: 8px; color: rgba(191,255,183,0.78); letter-spacing: 0.1em; }
+    .assembly-tag {
+      position: absolute; top: 0; right: 0;
+      background: #fff; color: #000; padding: 2px 6px;
+      font-size: 8px; font-weight: 900; letter-spacing: 0.12em;
+    }
+
+    .center-panel {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: #010301;
+    }
+    .canvas-wrap { flex: 1; min-height: 0; position: relative; }
+    #simCanvas { width: 100%; height: 100%; display: block; background: #010501; }
+    #simCanvas.vector-cursor { cursor: crosshair; }
+
+    .vector-palette {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px;
+      border: var(--border);
+      background: rgba(0,0,0,0.75);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+    }
+    .palette-title {
+      color: var(--fg-mid);
+      border-bottom: 1px solid rgba(30,92,18,0.45);
+      padding-bottom: 4px;
+      margin-bottom: 2px;
+      letter-spacing: 0.14em;
+      font-weight: 900;
+      text-align: center;
+      font-size: 8px;
+    }
+    .tool-btn {
+      min-width: 130px;
+      border: var(--border);
+      background: rgba(0,0,0,0.35);
+      color: var(--fg-mid);
+      padding: 9px 10px;
+      font: inherit;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: 140ms ease;
+    }
+    .tool-btn:hover { color: var(--fg); }
+    .tool-btn .ico { width: 18px; text-align: center; }
+    .tool-btn.active.select { background: rgba(255,255,255,0.92); color: #000; border-color: #fff; }
+    .tool-btn.active.goal { background: rgba(255,215,0,0.94); color: #000; border-color: var(--gold); box-shadow: 0 0 14px rgba(255,215,0,0.32); }
+    .tool-btn.active.obstacle { background: rgba(255,51,51,0.95); color: #000; border-color: var(--red); box-shadow: 0 0 14px rgba(255,51,51,0.28); }
+    .tool-btn.active.shift { background: rgba(0,255,255,0.95); color: #000; border-color: var(--cyan); box-shadow: 0 0 14px rgba(0,255,255,0.24); }
+    .tool-btn.goal { color: var(--gold); }
+    .tool-btn.obstacle { color: var(--red); }
+    .tool-btn.shift { color: var(--cyan); }
+
+    .focus-overlay {
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      max-width: 460px;
+      padding: 12px 14px;
+      background: rgba(0,0,0,0.78);
+      border-left: 2px solid #fff;
+      box-shadow: 0 0 30px rgba(0,0,0,0.45);
+      backdrop-filter: blur(4px);
+    }
+    .focus-overlay.hidden { display: none; }
+    .focus-title { color: #fff; font-weight: 900; margin-bottom: 6px; letter-spacing: 0.12em; }
+    .focus-diag { color: var(--fg-soft2); font-style: italic; line-height: 1.52; font-size: 10px; text-transform: none; text-shadow: 0 0 10px rgba(74,246,38,0.06); }
+
+    .event-list { flex: 1; min-height: 0; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .empty {
+      flex: 1;
+      min-height: 180px;
+      border: 1px dashed rgba(30,92,18,0.35);
+      display: grid;
+      place-items: center;
+      color: var(--fg-mid);
+      text-align: center;
+      line-height: 1.4;
+      padding: 14px;
+    }
+    .evt {
+      border: var(--border);
+      background: rgba(0,0,0,0.33);
+      padding: 10px;
+      box-shadow: inset 0 0 0 1px rgba(5,20,5,0.5);
+    }
+    .evt-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-weight: 900; letter-spacing: 0.12em; margin-bottom: 8px;
+      border-bottom: 1px solid rgba(30,92,18,0.35); padding-bottom: 6px;
+    }
+    .evt-head.goal { color: var(--gold); }
+    .evt-head.obstacle { color: var(--red); }
+    .evt-head.shift { color: var(--cyan); }
+    .evt-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .evt-btn {
+      border: 1px solid rgba(30,92,18,0.4);
+      background: rgba(0,0,0,0.25);
+      color: var(--fg-dim);
+      font: inherit;
+      font-size: 8px;
+      letter-spacing: 0.08em;
+      padding: 4px 6px;
+      cursor: pointer;
+      font-weight: 900;
+    }
+    .evt-btn:hover { color: var(--fg); border-color: rgba(74,246,38,0.7); }
+    .evt-btn.gold { color: var(--gold); }
+    .evt-btn.warn { color: var(--danger); }
+
+    .evt-pending { border-color: rgba(255,215,0,0.35); }
+    .evt-pending.processing { border-color: rgba(255,255,255,0.35); }
+    .evt-pending .label { color: var(--gold); font-weight: 900; letter-spacing: 0.1em; }
+    .evt-pending.processing .label { color: #fff; }
+    .evt-pending .sub { margin-top: 4px; color: var(--fg-soft); font-size: 9px; }
+    .evt-pending .err { margin-top: 6px; color: var(--danger); font-size: 9px; }
+
+    .evt-note { color: #fff; font-weight: 800; text-align: right; border-right: 2px solid #fff; padding-right: 8px; }
+    .evt-note .k { color: var(--fg-mid); font-size: 8px; margin-bottom: 2px; }
+
+    .chain { display: flex; flex-direction: column; gap: 8px; border-left: 2px solid rgba(30,92,18,0.35); padding-left: 8px; }
+    .chain-row { display: grid; grid-template-columns: 14px 1fr; gap: 8px; align-items: start; }
+    .chain-row .arrow { color: rgba(191,255,183,0.72); font-weight: 900; }
+    .chain-row .k { font-size: 8px; font-weight: 900; letter-spacing: 0.1em; margin-bottom: 2px; text-shadow: 0 0 8px rgba(74,246,38,0.04); }
+    .chain-row .v { text-transform: none; font-size: 10px; line-height: 1.48; }
+    .chain-row.l0 .k { color: #fff; }
+    .chain-row.l0 .v { color: rgba(255,255,255,0.86); font-style: italic; }
+    .chain-row.r1 .k, .chain-row.r1 .v { color: var(--fg); }
+    .chain-row.r2 .k, .chain-row.r2 .v { color: var(--gold); }
+    .chain-row.r3 .k, .chain-row.r3 .v { color: #ff9b4a; }
+    .chain-row.r4 .k, .chain-row.r4 .v { color: #d2b8ff; }
+    .chain-row.fracture { border-top: 1px solid rgba(255,86,86,0.25); padding-top: 8px; }
+    .chain-row.fracture .k { color: var(--danger); }
+    .chain-row.fracture .v { color: #ffb2b2; font-weight: 800; }
+
+    .ref-block { margin-top: 8px; padding-top: 6px; border-top: 1px dashed rgba(30,92,18,0.3); display: flex; flex-wrap: wrap; gap: 6px; }
+    .ref-chip {
+      border: 1px solid rgba(30,92,18,0.45);
+      background: rgba(5,10,5,0.5);
+      color: var(--fg-dim);
+      padding: 4px 6px;
+      font-size: 8px;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ref-chip:hover { color: var(--fg); border-color: rgba(74,246,38,0.7); }
+    .ref-chip .dot { width: 7px; height: 7px; border: 1px solid rgba(255,255,255,0.18); }
+    .graph-block {
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px dashed rgba(0,255,255,0.18);
+      display: grid;
+      gap: 4px;
+    }
+    .graph-head {
+      color: rgba(0,255,255,0.85);
+      font-size: 8px;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+    }
+    .graph-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      color: rgba(210,255,255,0.92);
+      font-size: 9px;
+      text-transform: none;
+      line-height: 1.35;
+      border: 1px solid rgba(30,92,18,0.24);
+      background: rgba(0,10,10,0.2);
+      padding: 4px 5px;
+    }
+    .graph-row .meta { color: rgba(191,255,183,0.82); }
+    .graph-hot {
+      color: rgba(255,232,146,0.95);
+      font-size: 9px;
+      text-transform: none;
+      line-height: 1.35;
+    }
+
+    .bottom {
+      flex: 0 0 auto;
+      height: 120px;
+      border-top: var(--border);
+      display: grid;
+      grid-template-columns: 1fr 470px;
+      overflow: hidden;
+      background: rgba(0,0,0,0.78);
+    }
+    .bottom > * + * { border-left: var(--border); }
+    .input-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .directive-form {
+      width: min(100%, 980px);
+      border: 1px solid rgba(74,246,38,0.4);
+      background: linear-gradient(90deg, rgba(10,20,10,0.95), rgba(5,12,5,0.92));
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      box-shadow: 0 0 20px rgba(74,246,38,0.08);
+    }
+    .directive-icon { color: var(--fg); font-weight: 900; min-width: 22px; text-align: center; }
+    .directive-icon.processing { color: var(--white); animation: pulse 0.8s infinite; }
+    @keyframes pulse { 50% { opacity: 0.4; } }
+    .directive-form input[type="text"] {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: #fff;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 900;
+      text-transform: none;
+      outline: none;
+    }
+    .directive-form input::placeholder { color: rgba(191,255,183,0.62); text-transform: uppercase; }
+    .badge {
+      border: 1px solid rgba(30,92,18,0.6);
+      background: rgba(30,92,18,0.5);
+      color: #fff;
+      padding: 4px 8px;
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+    }
+    .badge.hidden { display: none; }
+
+    .settings {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 10px;
+      background: rgba(5,10,5,0.88);
+    }
+    .slider-row { display: flex; flex-direction: column; gap: 4px; }
+    .slider-top { display: flex; justify-content: space-between; color: var(--fg-mid); font-size: 8px; font-weight: 900; letter-spacing: 0.18em; }
+    .slider-top .val { color: var(--fg); }
+    .slider-row input[type=range] { width: 100%; accent-color: var(--fg); background: transparent; }
+    .footnote { display: flex; justify-content: space-between; color: rgba(191,255,183,0.62); font-size: 7px; letter-spacing: 0.16em; }
+
+    .modal {
+      position: fixed; inset: 0; z-index: 1000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0,0,0,0.6);
+      backdrop-filter: blur(4px);
+      padding: 16px;
+    }
+    .modal.open { display: flex; }
+    .modal-card {
+      width: min(920px, 100%);
+      max-height: 90vh;
+      overflow: auto;
+      border: 1px solid rgba(30,92,18,0.8);
+      background: rgba(2,6,2,0.98);
+      box-shadow: 0 20px 60px rgba(0,0,0,0.7);
+    }
+    .modal-head {
+      position: sticky; top: 0; z-index: 5;
+      padding: 12px 14px;
+      border-bottom: var(--border);
+      background: rgba(10,16,10,0.95);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      color: var(--gold);
+      font-weight: 900;
+      letter-spacing: 0.2em;
+    }
+    .modal-body { padding: 14px; display: grid; gap: 14px; }
+    .ai-form { display: grid; gap: 12px; }
+    .ai-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .field.full { grid-column: 1 / -1; }
+    .field label { color: var(--fg-mid); font-size: 8px; font-weight: 900; letter-spacing: 0.14em; }
+    .field input, .field select, .field textarea {
+      width: 100%;
+      border: var(--border);
+      background: rgba(0,0,0,0.35);
+      color: #fff;
+      font: inherit;
+      padding: 8px;
+      outline: none;
+      text-transform: none;
+    }
+    .field textarea { min-height: 84px; resize: vertical; }
+    .ai-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .ai-status { border: var(--border); background: rgba(5,10,5,0.7); color: var(--fg-soft); padding: 10px; font-size: 9px; text-transform: none; line-height: 1.4; }
+    .ai-context-wrap { display: grid; gap: 8px; }
+    .ai-context-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--cyan); font-weight: 900; letter-spacing: 0.14em; }
+    .ai-context-head .right { display: flex; gap: 8px; }
+    .mini-btn {
+      border: 1px solid rgba(30,92,18,0.45);
+      background: rgba(0,0,0,0.3);
+      color: var(--fg-mid);
+      padding: 5px 6px;
+      font: inherit;
+      font-size: 8px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      text-transform: uppercase;
+    }
+    .mini-btn:hover { color: var(--fg); border-color: rgba(74,246,38,0.7); }
+    .scene-code {
+      width: 100%;
+      min-height: 160px;
+      border: var(--border);
+      background: rgba(0,0,0,0.4);
+      color: #d0ffd0;
+      font: inherit;
+      font-size: 9px;
+      line-height: 1.35;
+      padding: 10px;
+      resize: vertical;
+      text-transform: none;
+      white-space: pre;
+    }
+    .hint { color: rgba(191,255,183,0.75); font-size: 8px; line-height: 1.38; text-transform: none; }
+
+    @media (max-width: 1200px) {
+      .main { grid-template-columns: 260px 1fr 400px; }
+      .bottom { grid-template-columns: 1fr 400px; }
+    }
+    @media (max-width: 980px) {
+      body { font-size: 12px; overflow: auto; }
+      body::before { opacity: 0.18; }
+      .app { min-height: 100%; height: auto; }
+      .topbar {
+        height: auto;
+        min-height: 54px;
+        padding: 10px;
+        flex-wrap: wrap;
+        align-items: flex-start;
+      }
+      .brand { width: 100%; gap: 8px; letter-spacing: 0.14em; }
+      .brand .scene { max-width: 68vw; }
+      .top-actions { width: 100%; justify-content: flex-start; gap: 6px; }
+      .metric { width: 100%; justify-content: space-between; padding: 8px; }
+      .btn { min-height: 38px; padding: 9px 10px; font-size: 10px; }
+
+      .main { grid-template-columns: 1fr; grid-template-rows: minmax(290px, 38vh) minmax(340px, 48vh) minmax(300px, auto); overflow: visible; }
+      .panel + .panel { border-left: none; border-top: var(--border); }
+      .left-panel, .right-panel { min-height: 0; }
+      .panel-head { position: sticky; top: 0; z-index: 3; background: rgba(10,16,10,0.95); }
+      .struct-ops { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; padding: 10px; }
+      .struct-op { min-height: 36px; font-size: 9px; padding: 8px 6px; gap: 5px; }
+      .struct-op .op-ico { font-size: 8px; }
+      .struct-group { font-size: 9px; }
+      .struct-group .mini { display: none; }
+      .struct-status { font-size: 9px; min-height: 20px; }
+      .struct-legend { font-size: 8px; line-height: 1.4; }
+      .assembly-list { padding: 10px; gap: 8px; }
+      .assembly-card, .assembly-global { padding: 10px; }
+      .assembly-name { font-size: 12px; }
+      .assembly-purpose { font-size: 10px; }
+      .assembly-meta { font-size: 8px; }
+
+      .bottom { grid-template-columns: 1fr; height: auto; }
+      .bottom > * + * { border-left: none; border-top: var(--border); }
+      .input-wrap { padding: 10px; }
+      .directive-form {
+        width: 100%;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 10px;
+      }
+      .directive-icon { min-width: auto; }
+      .directive-form input[type="text"] { width: 100%; flex: 1 1 100%; font-size: 14px; min-height: 34px; }
+      .badge { order: 3; }
+      .directive-form .btn { margin-left: auto; }
+      .settings { padding: 12px; gap: 12px; }
+      .slider-top { font-size: 9px; }
+      .footnote { font-size: 8px; flex-wrap: wrap; gap: 6px; }
+
+      .vector-palette {
+        top: auto;
+        right: 8px;
+        left: 8px;
+        bottom: 8px;
+        flex-direction: row;
+        align-items: stretch;
+        overflow-x: auto;
+        gap: 6px;
+        padding: 8px;
+        max-width: calc(100% - 16px);
+        -webkit-overflow-scrolling: touch;
+      }
+      .palette-title { display: none; }
+      .tool-btn {
+        min-width: 92px;
+        min-height: 40px;
+        padding: 9px 8px;
+        justify-content: center;
+        gap: 6px;
+        flex: 0 0 auto;
+      }
+      .focus-overlay {
+        left: 8px;
+        right: 8px;
+        bottom: 58px;
+        max-width: none;
+        padding: 10px;
+      }
+      .focus-title { font-size: 10px; }
+      .focus-diag { font-size: 10px; }
+      .event-list { padding: 10px; gap: 10px; }
+      .evt { padding: 9px; }
+      .evt-head { flex-wrap: wrap; gap: 6px; }
+      .evt-actions { width: 100%; }
+      .evt-btn { min-height: 30px; padding: 6px 8px; font-size: 9px; }
+      .chain-row { grid-template-columns: 12px 1fr; gap: 6px; }
+      .chain-row .k { font-size: 9px; }
+      .chain-row .v { font-size: 10px; }
+      .ref-chip { min-height: 28px; font-size: 9px; }
+
+      .ai-grid { grid-template-columns: 1fr; }
+      .modal { padding: 0; align-items: stretch; justify-content: stretch; }
+      .modal-card {
+        width: 100%;
+        max-height: 100vh;
+        min-height: 100vh;
+        border-left: none;
+        border-right: none;
+      }
+      .modal-body { padding: 10px; }
+      .field input, .field select, .field textarea { min-height: 38px; font-size: 13px; }
+      .field textarea { min-height: 96px; }
+      .ai-actions .btn { flex: 1 1 calc(50% - 8px); min-width: 0; }
+      .scene-code { min-height: 200px; font-size: 10px; }
+    }
+    @media (max-width: 560px) {
+      .main { grid-template-rows: minmax(320px, 40vh) minmax(360px, 52vh) minmax(340px, auto); }
+      .struct-ops { grid-template-columns: 1fr; }
+      .struct-op { justify-content: flex-start; padding: 9px 10px; }
+      .directive-form { gap: 6px; }
+      .directive-form .btn { width: 100%; margin-left: 0; }
+      .ai-actions .btn { flex-basis: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="tag">[T]</span>
+        <span>Reality_Sculptor:</span>
+        <span id="sceneLabel" class="scene">IDLE</span>
+      </div>
+      <div class="top-actions">
+        <div class="metric"><span class="label">ASSEMBLY_COHERENCE</span><span id="coherenceValue" class="value">0.0%</span></div>
+        <button id="aiLinkBtn" type="button" class="btn gold">AI_Link</button>
+        <button id="flushBtn" type="button" class="btn">Flush_Matrix</button>
+      </div>
+    </header>
+
+    <section class="main">
+      <aside class="panel left-panel">
+        <div class="panel-head"><span>Structural_Index</span><span class="icon">[DB]</span></div>
+        <div class="struct-ops" id="structOpsBar">
+          <div class="struct-group"><span>STRUCTURE_OPS</span><span class="mini">selected assembly tools</span></div>
+          <button id="structCascadeBtn" type="button" class="struct-op" data-help="Cascade: trigger the next vector ripple from the selected assembly center."><span class="op-ico">[>]</span><span class="op-txt">Cascade</span></button>
+          <button id="structDupBtn" type="button" class="struct-op" data-help="Duplicate: clone the selected assembly into nearby open space."><span class="op-ico">[+]</span><span class="op-txt">Duplicate</span></button>
+          <button id="structMergeBtn" type="button" class="struct-op" data-help="Merge: arm source, select target, press again to fuse assemblies."><span class="op-ico">[M]</span><span class="op-txt">Merge</span></button>
+          <button id="structRerollBtn" type="button" class="struct-op" data-help="Reroll Shape: regenerate the selected assembly dot silhouette while keeping identity/bounds."><span class="op-ico">[~]</span><span class="op-txt">Reroll</span></button>
+          <button id="structRearrangeBtn" type="button" class="struct-op" data-help="Rearrange: move the selected assembly to a cleaner location and retarget particles."><span class="op-ico">[<>]</span><span class="op-txt">Rearrange</span></button>
+          <button id="structBurnBtn" type="button" class="struct-op" data-help="Burn: shrink/degrade selected assembly and release surplus particles."><span class="op-ico">[*]</span><span class="op-txt">Burn</span></button>
+          <button id="structDeleteBtn" type="button" class="struct-op warn" data-help="Delete: remove selected assembly and free its particles."><span class="op-ico">[X]</span><span class="op-txt">Delete</span></button>
+          <button id="structRebalanceBtn" type="button" class="struct-op" data-help="Rebalance: redistribute visible particles so emergent entities appear clearly."><span class="op-ico">[=]</span><span class="op-txt">Rebalance</span></button>
+          <div class="struct-group"><span>SCENE_FLOW</span><span class="mini">queue / memory / context</span></div>
+          <button id="clearQueueBtn" type="button" class="struct-op scene-flow" data-help="Clear Queue: remove queued ripple jobs (keeps any currently-processing ripple)."><span class="op-ico">[Q]</span><span class="op-txt">Clear Queue</span></button>
+          <button id="clearRipplesBtn" type="button" class="struct-op scene-flow" data-help="Clear Ripples: clear ripple cards/log entries and keep current scene geometry."><span class="op-ico">[R]</span><span class="op-txt">Clear Ripples</span></button>
+          <button id="clearEmergentBtn" type="button" class="struct-op scene-flow" data-help="Clear Emergent: remove ripple-created/emergent assemblies and free their particles."><span class="op-ico">[E]</span><span class="op-txt">Clear Emergent</span></button>
+          <button id="clearContextBtn" type="button" class="struct-op scene-flow" data-help="Clear Context: keep scene geometry but reset ripple/directive memory and assembly state memory."><span class="op-ico">[C]</span><span class="op-txt">Clear Context</span></button>
+          <button id="cleanSlateBtn" type="button" class="struct-op scene-flow critical" data-help="Clean Slate: clear scene, structures, ripples, queue, and reset to an empty field."><span class="op-ico">[!]</span><span class="op-txt">Clean Slate</span></button>
+          <button id="contextDepthBtn" type="button" class="struct-op scene-flow" data-help="Context Depth: cycle short / medium / long scene-code context for LLM updates."><span class="op-ico">[CTX]</span><span class="op-txt">Ctx:Medium</span></button>
+          <div id="structOpsLegend" class="struct-legend">Hover a control to see what it does. Structural ops mutate geometry; scene flow controls queue + context memory.</div>
+          <div id="structOpsStatus" class="struct-status">select an assembly to operate // merge is arm→target</div>
+        </div>
+        <div id="assemblyList" class="scroll assembly-list"></div>
+      </aside>
+
+      <section class="center-panel">
+        <div id="canvasWrap" class="canvas-wrap">
+          <div id="vectorPalette" class="vector-palette">
+            <div class="palette-title">Vector_Tools</div>
+            <button type="button" class="tool-btn select" data-tool="SELECT"><span class="ico">[]</span><span>Select</span></button>
+            <button type="button" class="tool-btn goal" data-tool="GOAL"><span class="ico">G</span><span>Goal</span></button>
+            <button type="button" class="tool-btn obstacle" data-tool="OBSTACLE"><span class="ico">O</span><span>Obstacle</span></button>
+            <button type="button" class="tool-btn shift" data-tool="SHIFT"><span class="ico">S</span><span>Shift</span></button>
+          </div>
+          <canvas id="simCanvas"></canvas>
+          <div id="focusOverlay" class="focus-overlay hidden">
+            <div id="focusTitle" class="focus-title">FOCUS::VOID</div>
+            <div id="focusDiag" class="focus-diag"></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel right-panel">
+        <div class="panel-head" style="color: var(--cyan)"><span>Recursive_Consequence_Matrix</span><span class="icon">[RX]</span></div>
+        <div id="eventList" class="scroll event-list"></div>
+      </aside>
+    </section>
+
+    <section class="bottom">
+      <div class="input-wrap">
+        <form id="directiveForm" class="directive-form" autocomplete="off">
+          <span id="directiveIcon" class="directive-icon">&gt;_</span>
+          <input id="directiveInput" type="text" placeholder="GENERATE_BASE_REALITY (e.g. dog town, flooded market, pigeon missile)..." />
+          <span id="additiveBadge" class="badge hidden">+ ADDITIVE_MODE</span>
+          <button id="submitBtn" type="submit" class="btn">Execute</button>
+        </form>
+      </div>
+      <div class="settings">
+        <div class="slider-row">
+          <div class="slider-top"><span>TENSION_PULL_FORCE</span><span id="cohesionVal" class="val">2.0</span></div>
+          <input id="cohesionSlider" type="range" min="0.5" max="5" step="0.1" value="2.0" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-top"><span>PARTICLE_DENSITY</span><span id="agentCountVal" class="val">1400</span></div>
+          <input id="agentCountSlider" type="range" min="600" max="3200" step="100" value="1400" />
+        </div>
+        <div class="footnote"><span>SCULPT_ENGINE_ONLINE</span><span id="llmRouteNote">MOCK_LINK</span></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="aiModal" class="modal" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>AI_LINK_CONFIG</span>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button id="aiCloseBtn" type="button" class="btn">Close</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div id="aiConfigForm" class="ai-form" autocomplete="off">
+          <div class="ai-grid">
+            <div class="field">
+              <label for="aiProvider">Provider</label>
+              <select id="aiProvider">
+                <option value="auto">auto (local → openai)</option>
+                <option value="openai">openai</option>
+                <option value="gemini">gemini</option>
+                <option value="local">local</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="aiTimeout">Timeout (ms)</label>
+              <input id="aiTimeout" type="number" min="1000" step="1000" value="30000" />
+            </div>
+            <div class="field full"><label for="aiOpenAIKey">OpenAI API Key</label><input id="aiOpenAIKey" type="password" placeholder="sk-..." /></div>
+            <div class="field"><label for="aiOpenAIModel">OpenAI Model</label><input id="aiOpenAIModel" type="text" placeholder="gpt-4o-mini" /></div>
+            <div class="field"><label for="aiOpenAIBase">OpenAI Base URL</label><input id="aiOpenAIBase" type="text" placeholder="https://api.openai.com/v1" /></div>
+            <div class="field full"><label for="aiGeminiKey">Gemini API Key</label><input id="aiGeminiKey" type="password" placeholder="AIza..." /></div>
+            <div class="field"><label for="aiGeminiModel">Gemini Model</label><input id="aiGeminiModel" type="text" placeholder="gemini-2.5-flash" /></div>
+            <div class="field"><label for="aiGeminiBase">Gemini Base URL</label><input id="aiGeminiBase" type="text" placeholder="https://generativelanguage.googleapis.com/v1beta" /></div>
+            <div class="field"><label for="aiLocalBackend">Local Backend</label>
+              <select id="aiLocalBackend"><option value="ollama">ollama</option><option value="openai_compat">openai_compat</option><option value="auto">auto</option></select>
+            </div>
+            <div class="field"><label for="aiLocalModel">Local Model</label><input id="aiLocalModel" type="text" placeholder="llama3" /></div>
+            <div class="field"><label for="aiLocalBase">Local Base URL</label><input id="aiLocalBase" type="text" placeholder="http://localhost:11434" /></div>
+            <div class="field"><label for="aiLocalKey">Local API Key (openai_compat)</label><input id="aiLocalKey" type="password" placeholder="Bearer token (optional)" /></div>
+            <div class="field full"><label for="worldHint">Worlding Hint (optional)</label><textarea id="worldHint" placeholder="Force concrete, scene-native entities and shapes (dog packs, curbs, signs, bins, puddles)..."></textarea></div>
+            <div class="field full"><label for="rippleHint">Ripple Hint (optional)</label><textarea id="rippleHint" placeholder="Keep consequences scene-embedded; include entityReferences for structural index materialization."></textarea></div>
+          </div>
+          <div class="ai-actions">
+            <button id="aiSaveBtn" type="button" class="btn">Save_Config</button>
+            <button id="aiClearBtn" type="button" class="btn">Clear_Overrides</button>
+            <button id="aiTestOpenAIBtn" type="button" class="btn gold">Test_OpenAI</button>
+            <button id="aiTestGeminiBtn" type="button" class="btn">Test_Gemini</button>
+            <button id="aiTestLocalBtn" type="button" class="btn">Test_Local</button>
+            <button id="aiProbeBtn" type="button" class="btn">Probe_Prompt</button>
+          </div>
+          <div class="ai-context-wrap">
+            <div class="ai-context-head">
+              <span>SCENE_CODE_CONTEXT_WINDOW</span>
+              <div class="right">
+                <button id="aiRefreshSceneBtn" type="button" class="mini-btn">Refresh</button>
+                <button id="aiCopySceneBtn" type="button" class="mini-btn">Copy</button>
+              </div>
+            </div>
+            <textarea id="aiSceneCode" class="scene-code" readonly></textarea>
+          </div>
+          <div id="aiStatus" class="ai-status">LLM :: enter keys/endpoints, run tests, then generate</div>
+          <div class="hint">This page uses <code>llm-compat.js</code> (OpenAI/Gemini/local). If unavailable, it falls back to a built-in mock generator. The <code>content.js</code> console error is from a browser extension, not this page.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    const WORLDING_PROMPT = `You are the Angel of Ripples (rs2-orca mode). Build a scene that is BOTH visually legible and structurally segmentable.
+Return ONLY JSON.
+Requirements:
+- Produce 3-8 assemblies for a base scene, or 1-3 for additive scene updates.
+- Use concrete, scene-native entities (objects, organisms, infrastructures) instead of abstract filler names.
+- Bounds are in 0..100 coordinates and should not all overlap.
+- Think picture-first: the dot silhouette must be recognizable at a glance (iconic dot art).
+- points should trace the entity silhouette (30+ points, preferably 40-120) and stay within bounds.
+- Use landmark silhouettes instead of blobs:
+  dog=head+torso+legs+tail,
+  house=roof+walls+door,
+  sign=post+face,
+  vehicle=body+wheels,
+  bird=body+wings+beak,
+  rocket=nose+body+fins+exhaust.
+- Avoid labels like Main Structure / Boundary unless the directive explicitly asks for abstractions.
+- diagnostic must be local and embodied. The entity does NOT know what it is or why it has that shape.
+- diagnostic must avoid self-labeling and system jargon (no "I am a sign", no "I maintain local structure", no "subsystem/protocol/architecture").
+Schema:
+{
+  "assemblies": [{
+    "id": "string",
+    "name": "string",
+    "color": "#RRGGBB",
+    "bounds": {"x1": number, "y1": number, "x2": number, "y2": number},
+    "rigidity": number,
+    "purpose": "string",
+    "diagnostic": "string",
+    "points": [{"x": number, "y": number}]
+  }],
+  "assemblyStatus": "string"
+}`;
+
+    const RIPPLE_PROMPT = `You are the Ripple Architect (rs2-orca mode). A vector strike hit a scene assembly.
+Return ONLY JSON with recursiveChain and entityReferences.
+Keep consequences tied to the existing scene world (curbs, bins, packs, signs, traffic, fences, doors, puddles, etc.).
+entityReferences should list concrete entities that can be added to the Structural Index.
+R4_PSYCHOLOGICAL rules:
+- target perspective only (local sensorium / local interface), not omniscient narration
+- the target does NOT know its category, purpose, or why it has a shape
+- no abstract filler ("ecological power dynamics", "local grammar", "nearest unit experiences change")
+- mention concrete neighbors / surfaces / loads from the scene context
+Schema:
+{
+  "recursiveChain": {
+    "stone": "string",
+    "r1_physical": "string",
+    "r2_infrastructure": "string",
+    "r3_power": "string",
+    "r4_psychological": "string",
+    "fracturePoint": "string"
+  },
+  "entityReferences": [
+    { "name": "string", "archetype": "dog|house|sign|tree|bird|rocket|town|ant|vehicle|person|unknown", "purpose": "string" }
+  ]
+}`;
+
+    const COLORS = {
+      field: '#1e5c12',
+      white: '#f3fff0',
+      goal: '#ffd700',
+      obstacle: '#ff3333',
+      shift: '#00ffff'
+    };
+
+    const vec2 = {
+      dist: (a, b) => Math.hypot(a.x - b.x, a.y - b.y),
+      sub: (a, b) => ({ x: a.x - b.x, y: a.y - b.y }),
+      add: (a, b) => ({ x: a.x + b.x, y: a.y + b.y }),
+      mult: (a, s) => ({ x: a.x * s, y: a.y * s }),
+      norm: (a) => {
+        const l = Math.hypot(a.x, a.y);
+        return l > 0 ? { x: a.x / l, y: a.y / l } : { x: 0, y: 0 };
+      }
+    };
+
+    class AudioSystem {
+      constructor() { this.ctx = null; this.convolver = null; this.pack = { scale: [196,220,261.63,293.66,329.63,392,440,523.25], droneFreq: 48.99 }; }
+      init() {
+        if (this.ctx) return;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+        this.master = this.ctx.createDynamicsCompressor();
+        this.master.connect(this.ctx.destination);
+        this.convolver = this.ctx.createConvolver();
+        const len = this.ctx.sampleRate * 1.8;
+        const imp = this.ctx.createBuffer(2, len, this.ctx.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const data = imp.getChannelData(ch);
+          for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+        }
+        this.convolver.buffer = imp;
+        this.convolver.connect(this.master);
+        this.startDrone();
+      }
+      startDrone() {
+        if (!this.ctx) return;
+        this.drone = this.ctx.createOscillator();
+        this.droneGain = this.ctx.createGain();
+        this.drone.type = 'triangle';
+        this.drone.frequency.value = this.pack.droneFreq;
+        this.droneGain.gain.value = 0.04;
+        this.drone.connect(this.droneGain);
+        this.droneGain.connect(this.convolver);
+        this.drone.start();
+      }
+      play(type) {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        let freq = this.pack.scale[Math.floor(Math.random() * this.pack.scale.length)];
+        let wave = 'sine';
+        let attack = 0.03, release = 0.35, amp = 0.04;
+        if (type === 'chat') { freq = 1200; wave = 'square'; attack = 0.01; release = 0.12; amp = 0.02; }
+        if (type === 'snap') { freq = 1900; wave = 'sawtooth'; attack = 0.005; release = 0.06; amp = 0.015; }
+        if (type === 'goal') { freq = 410; wave = 'sine'; attack = 0.05; release = 1.6; amp = 0.12; }
+        if (type === 'obstacle') { freq = 160; wave = 'sawtooth'; attack = 0.01; release = 1.0; amp = 0.12; }
+        if (type === 'shift') { freq = 760; wave = 'triangle'; attack = 0.03; release = 1.2; amp = 0.08; }
+        if (type === 'fracture') { freq = 95; wave = 'sawtooth'; attack = 0.01; release = 1.2; amp = 0.08; }
+        osc.type = wave;
+        osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+        const now = this.ctx.currentTime;
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(amp, now + attack);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + attack + release);
+        osc.connect(gain); gain.connect(this.convolver);
+        osc.start(now); osc.stop(now + attack + release + 0.05);
+      }
+    }
+    const audio = new AudioSystem();
+
+    const els = {
+      sceneLabel: document.getElementById('sceneLabel'),
+      coherenceValue: document.getElementById('coherenceValue'),
+      flushBtn: document.getElementById('flushBtn'),
+      aiLinkBtn: document.getElementById('aiLinkBtn'),
+      llmRouteNote: document.getElementById('llmRouteNote'),
+      structOpsBar: document.getElementById('structOpsBar'),
+      structCascadeBtn: document.getElementById('structCascadeBtn'),
+      structDupBtn: document.getElementById('structDupBtn'),
+      structMergeBtn: document.getElementById('structMergeBtn'),
+      structRerollBtn: document.getElementById('structRerollBtn'),
+      structRearrangeBtn: document.getElementById('structRearrangeBtn'),
+      structBurnBtn: document.getElementById('structBurnBtn'),
+      structDeleteBtn: document.getElementById('structDeleteBtn'),
+      structRebalanceBtn: document.getElementById('structRebalanceBtn'),
+      clearQueueBtn: document.getElementById('clearQueueBtn'),
+      clearRipplesBtn: document.getElementById('clearRipplesBtn'),
+      clearEmergentBtn: document.getElementById('clearEmergentBtn'),
+      clearContextBtn: document.getElementById('clearContextBtn'),
+      cleanSlateBtn: document.getElementById('cleanSlateBtn'),
+      contextDepthBtn: document.getElementById('contextDepthBtn'),
+      structOpsLegend: document.getElementById('structOpsLegend'),
+      structOpsStatus: document.getElementById('structOpsStatus'),
+      assemblyList: document.getElementById('assemblyList'),
+      vectorPalette: document.getElementById('vectorPalette'),
+      canvasWrap: document.getElementById('canvasWrap'),
+      simCanvas: document.getElementById('simCanvas'),
+      focusOverlay: document.getElementById('focusOverlay'),
+      focusTitle: document.getElementById('focusTitle'),
+      focusDiag: document.getElementById('focusDiag'),
+      eventList: document.getElementById('eventList'),
+      directiveForm: document.getElementById('directiveForm'),
+      directiveIcon: document.getElementById('directiveIcon'),
+      directiveInput: document.getElementById('directiveInput'),
+      additiveBadge: document.getElementById('additiveBadge'),
+      submitBtn: document.getElementById('submitBtn'),
+      cohesionSlider: document.getElementById('cohesionSlider'),
+      cohesionVal: document.getElementById('cohesionVal'),
+      agentCountSlider: document.getElementById('agentCountSlider'),
+      agentCountVal: document.getElementById('agentCountVal'),
+      aiModal: document.getElementById('aiModal'),
+      aiCloseBtn: document.getElementById('aiCloseBtn'),
+      aiConfigForm: document.getElementById('aiConfigForm'),
+      aiProvider: document.getElementById('aiProvider'),
+      aiTimeout: document.getElementById('aiTimeout'),
+      aiOpenAIKey: document.getElementById('aiOpenAIKey'),
+      aiOpenAIModel: document.getElementById('aiOpenAIModel'),
+      aiOpenAIBase: document.getElementById('aiOpenAIBase'),
+      aiGeminiKey: document.getElementById('aiGeminiKey'),
+      aiGeminiModel: document.getElementById('aiGeminiModel'),
+      aiGeminiBase: document.getElementById('aiGeminiBase'),
+      aiLocalBackend: document.getElementById('aiLocalBackend'),
+      aiLocalModel: document.getElementById('aiLocalModel'),
+      aiLocalBase: document.getElementById('aiLocalBase'),
+      aiLocalKey: document.getElementById('aiLocalKey'),
+      worldHint: document.getElementById('worldHint'),
+      rippleHint: document.getElementById('rippleHint'),
+      aiSaveBtn: document.getElementById('aiSaveBtn'),
+      aiClearBtn: document.getElementById('aiClearBtn'),
+      aiTestOpenAIBtn: document.getElementById('aiTestOpenAIBtn'),
+      aiTestGeminiBtn: document.getElementById('aiTestGeminiBtn'),
+      aiTestLocalBtn: document.getElementById('aiTestLocalBtn'),
+      aiProbeBtn: document.getElementById('aiProbeBtn'),
+      aiStatus: document.getElementById('aiStatus'),
+      aiRefreshSceneBtn: document.getElementById('aiRefreshSceneBtn'),
+      aiCopySceneBtn: document.getElementById('aiCopySceneBtn'),
+      aiSceneCode: document.getElementById('aiSceneCode')
+    };
+
+    const state = {
+      stats: { pop: 0, coherence: 0, fps: 60, scene: 'IDLE' },
+      settings: { cohesion: 2.0, precision: 5, agentCount: 1400 },
+      assemblies: [],
+      selectedAssemblyId: null,
+      activeTool: 'SELECT',
+      worldTextEvents: [],
+      directiveText: '',
+      directiveBusy: false,
+      rippleBusy: false,
+      rippleQueue: [],
+      renderQueued: false,
+      frameTimes: [],
+      canvas: { width: 800, height: 600, dpr: 1 },
+      structure: { mergeArmedId: null, status: 'select an assembly to operate // merge is arm→target' },
+      context: {
+        depth: 'medium',
+        keepDirectiveEvents: true
+      },
+      ai: {
+        panelOpen: false,
+        status: 'LLM :: enter keys/endpoints, run tests, then generate',
+        routeLabel: 'MOCK_LINK',
+        draft: {
+          provider: 'auto', timeout_ms: 30000,
+          openai_api_key: '', openai_model: 'gpt-4o-mini', openai_base_url: 'https://api.openai.com/v1',
+          gemini_api_key: '', gemini_model: 'gemini-2.5-flash', gemini_base_url: 'https://generativelanguage.googleapis.com/v1beta',
+          local_backend: 'ollama', local_model: 'llama3', local_base_url: 'http://localhost:11434', local_api_key: '',
+          world_hint: '', ripple_hint: ''
+        }
+      },
+      uiCache: { eventSig: '', assemblySig: '', sceneCodeSig: '' }
+    };
+
+    const sim = {
+      agents: [],
+      forceFields: [],
+      ticks: 0,
+      lastTime: 0,
+      w: 100,
+      h: 100
+    };
+
+    function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+    function clamp01(v) { return clamp(v, 0, 1); }
+    function round(n, p) { const m = Math.pow(10, p || 1); return Math.round(n * m) / m; }
+    function hashString(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+      return h >>> 0;
+    }
+    function mulberry32(a) {
+      return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    }
+    function slugify(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''); }
+    function nowId() { return Date.now() + Math.random(); }
+
+    function selectedAssembly() {
+      return state.assemblies.find((a) => a.id === state.selectedAssemblyId) || null;
+    }
+
+    function setOpButtonLabel(btn, icon, text) {
+      if (!btn) return;
+      const ico = btn.querySelector('.op-ico');
+      const txt = btn.querySelector('.op-txt');
+      if (ico) ico.textContent = icon;
+      if (txt) txt.textContent = text;
+      if (!ico && !txt) btn.textContent = text;
+    }
+
+    const CONTEXT_PRESETS = {
+      short:  { eventLimit: 18, maxAssemblies: 10, nearbyLimit: 5, selectedNearbyLimit: 5, recentRippleLimit: 4, sceneCodeAssembliesPreview: 12 },
+      medium: { eventLimit: 28, maxAssemblies: 14, nearbyLimit: 8, selectedNearbyLimit: 8, recentRippleLimit: 6, sceneCodeAssembliesPreview: 16 },
+      long:   { eventLimit: 48, maxAssemblies: 22, nearbyLimit: 12, selectedNearbyLimit: 12, recentRippleLimit: 10, sceneCodeAssembliesPreview: 24 }
+    };
+
+    function contextPreset() {
+      return CONTEXT_PRESETS[state.context.depth] || CONTEXT_PRESETS.medium;
+    }
+
+    function worldEventLimit() {
+      return contextPreset().eventLimit;
+    }
+
+    function trimWorldEvents() {
+      state.worldTextEvents = state.worldTextEvents.slice(0, worldEventLimit());
+    }
+
+    function cycleContextDepth() {
+      const order = ['short', 'medium', 'long'];
+      const idx = order.indexOf(state.context.depth);
+      state.context.depth = order[(idx + 1) % order.length];
+      trimWorldEvents();
+      state.uiCache.eventSig = '';
+      state.uiCache.sceneCodeSig = '';
+      setStructStatus('context depth :: ' + state.context.depth + ' // event history ' + worldEventLimit());
+      queueRender();
+    }
+
+    function recentDirectiveSummaries(limit) {
+      return state.worldTextEvents
+        .filter((e) => e && e.type === 'DIRECTIVE')
+        .slice(0, Math.max(0, limit || 4))
+        .map((e) => ({ id: e.id, content: String(e.content || '').slice(0, 160) }));
+    }
+
+    const PERSPECTIVE_PROFILES = {
+      dog: {
+        mode: 'canine_sensorium',
+        senses: ['scent', 'paws', 'chest', 'ears', 'wind', 'fur'],
+        verbs: { GOAL: ['track', 'lean', 'thread'], OBSTACLE: ['flinch', 'brace', 'skid'], SHIFT: ['reorient', 'circle', 'test'] },
+        pronounSingular: 'I', pronounPlural: 'we',
+        possessiveSingular: 'my', possessivePlural: 'our'
+      },
+      bird: {
+        mode: 'aerial_balance',
+        senses: ['wing', 'air', 'feather', 'eye', 'updraft', 'perch-line'],
+        verbs: { GOAL: ['bank', 'align', 'descend'], OBSTACLE: ['jolt', 'stall', 'veer'], SHIFT: ['tilt', 'shear', 'glide'] },
+        pronounSingular: 'I', pronounPlural: 'we',
+        possessiveSingular: 'my', possessivePlural: 'our'
+      },
+      person: {
+        mode: 'social_witness',
+        senses: ['skin', 'eye', 'breath', 'crowd-noise', 'footing', 'nerves'],
+        verbs: { GOAL: ['move', 'gather', 'follow'], OBSTACLE: ['freeze', 'duck', 'hesitate'], SHIFT: ['reassess', 'scatter', 'turn'] },
+        pronounSingular: 'I', pronounPlural: 'we',
+        possessiveSingular: 'my', possessivePlural: 'our'
+      },
+      town: {
+        mode: 'route_gradient',
+        senses: ['curb edge', 'lane pressure', 'surface heat', 'drain pull', 'corner load'],
+        verbs: { GOAL: ['channel', 'draw', 'feed'], OBSTACLE: ['jam', 'pinch', 'reroute'], SHIFT: ['repattern', 'open', 'bend'] },
+        pronounSingular: 'I', pronounPlural: 'we',
+        possessiveSingular: 'my', possessivePlural: 'our'
+      },
+      sign: {
+        mode: 'signal_visibility',
+        senses: ['vibration', 'wind drag', 'visibility', 'pole strain'],
+        verbs: { GOAL: ['point', 'signal', 'hold'], OBSTACLE: ['rattle', 'tilt', 'ring'], SHIFT: ['oscillate', 'swing', 'flash'] },
+        pronounSingular: 'I', pronounPlural: 'we',
+        possessiveSingular: 'my', possessivePlural: 'our'
+      },
+      house: {
+        mode: 'threshold_shell',
+        senses: ['frame strain', 'door seam', 'roof knock', 'interior pocket'],
+        verbs: { GOAL: ['hold', 'shelter', 'absorb'], OBSTACLE: ['creak', 'crack', 'shudder'], SHIFT: ['settle', 'vent', 'shift'] },
+        pronounSingular: 'I', pronounPlural: 'we',
+        possessiveSingular: 'my', possessivePlural: 'our'
+      },
+      vehicle: {
+        mode: 'load_path',
+        senses: ['chassis shake', 'tire contact', 'brake pulse', 'mass swing'],
+        verbs: { GOAL: ['accelerate', 'align', 'push'], OBSTACLE: ['swerve', 'brake', 'clip'], SHIFT: ['yaw', 'drift', 'correct'] },
+        pronounSingular: 'I', pronounPlural: 'we',
+        possessiveSingular: 'my', possessivePlural: 'our'
+      },
+      rocket: {
+        mode: 'guidance_stack',
+        senses: ['thermal line', 'fin load', 'sensor jitter', 'thrust vector'],
+        verbs: { GOAL: ['lock', 'track', 'stabilize'], OBSTACLE: ['deviate', 'shake', 'destabilize'], SHIFT: ['re-vector', 'shear', 'recompute'] },
+        pronounSingular: 'I', pronounPlural: 'we',
+        possessiveSingular: 'my', possessivePlural: 'our'
+      },
+      unknown: {
+        mode: 'local_surface',
+        senses: ['surface', 'pressure', 'edge', 'flow'],
+        verbs: { GOAL: ['move', 'lean', 'follow'], OBSTACLE: ['resist', 'jolt', 'break'], SHIFT: ['change', 'tilt', 'reform'] },
+        pronounSingular: 'I', pronounPlural: 'we',
+        possessiveSingular: 'my', possessivePlural: 'our'
+      }
+    };
+
+    function isPluralEntityName(name, archetype) {
+      const n = String(name || '').toLowerCase();
+      if (/community|crowd|people|residents|townsfolk|pack|flock|dogs|birds|missiles|homes/.test(n)) return true;
+      if (archetype === 'person' && /folk|crowd|community/.test(n)) return true;
+      return false;
+    }
+
+    function perspectiveProfileForAssembly(a) {
+      const arch = (a && (a.archetype || inferArchetype((a.name || '') + ' ' + (a.purpose || '')))) || 'unknown';
+      const base = PERSPECTIVE_PROFILES[arch] || PERSPECTIVE_PROFILES.unknown;
+      const plural = isPluralEntityName(a && a.name, arch);
+      return {
+        archetype: arch,
+        mode: base.mode,
+        senses: base.senses.slice(),
+        verbs: base.verbs,
+        subjectPronoun: plural ? base.pronounPlural : base.pronounSingular,
+        possessivePronoun: plural ? base.possessivePlural : base.possessiveSingular,
+        plural: plural
+      };
+    }
+
+    function neighborRelationLabel(target, neighbor) {
+      const ta = (target && target.archetype) || inferArchetype(target && target.name);
+      const na = (neighbor && neighbor.archetype) || inferArchetype(neighbor && neighbor.name);
+      if (na === 'sign') return 'signal';
+      if (na === 'house') return 'shelter';
+      if (na === 'town') return 'route';
+      if (na === 'person') return 'witness';
+      if (na === 'vehicle' || na === 'rocket') return 'hazard';
+      if (ta === na) return 'peer';
+      return 'adjacent';
+    }
+
+    function targetNeighborRelations(target, impact, limit) {
+      if (!target) return [];
+      const c = assemblyCenter(target);
+      const impactPt = impact && Number.isFinite(Number(impact.x)) && Number.isFinite(Number(impact.y))
+        ? { x: Number(impact.x), y: Number(impact.y) }
+        : c;
+      const list = state.assemblies
+        .filter((a) => a && a.id !== target.id)
+        .map((a) => {
+          const ac = assemblyCenter(a);
+          const dTarget = Math.hypot(ac.x - c.x, ac.y - c.y);
+          const dImpact = Math.hypot(ac.x - impactPt.x, ac.y - impactPt.y);
+          return { a, dTarget, dImpact };
+        })
+        .sort((m, n) => (m.dTarget + m.dImpact * 0.6) - (n.dTarget + n.dImpact * 0.6))
+        .slice(0, Math.max(0, limit || 6))
+        .map((m) => ({
+          id: m.a.id,
+          name: m.a.name,
+          archetype: m.a.archetype || inferArchetype(m.a.name),
+          role: neighborRelationLabel(target, m.a),
+          distToTarget: round(m.dTarget, 1),
+          distToImpact: round(m.dImpact, 1),
+          bounds: m.a.bounds
+        }));
+      return list;
+    }
+
+    function edgeRelationType(a, b) {
+      const aa = (a && (a.archetype || inferArchetype(a.name + ' ' + (a.purpose || '')))) || 'unknown';
+      const bb = (b && (b.archetype || inferArchetype(b.name + ' ' + (b.purpose || '')))) || 'unknown';
+      const names = (String(a && a.name || '') + ' ' + String(b && b.name || '')).toLowerCase();
+      if (aa === bb && aa !== 'unknown') return 'peer_cluster';
+      if ((aa === 'town' && bb === 'sign') || (aa === 'sign' && bb === 'town')) return 'signal_route';
+      if ((aa === 'town' && bb === 'person') || (aa === 'person' && bb === 'town')) return 'occupancy_flow';
+      if ((aa === 'town' && bb === 'vehicle') || (aa === 'vehicle' && bb === 'town')) return 'traffic_flow';
+      if ((aa === 'dog' && bb === 'town') || (aa === 'town' && bb === 'dog')) return 'route_tracking';
+      if ((aa === 'bird' && bb === 'sign') || (aa === 'sign' && bb === 'bird')) return 'perch_signal';
+      if ((aa === 'house' && (bb === 'dog' || bb === 'person')) || (bb === 'house' && (aa === 'dog' || aa === 'person'))) return 'shelter_proximity';
+      if (/flood|water|drain|puddle/.test(names) && (aa === 'town' || bb === 'town')) return 'fluid_route';
+      return 'adjacent';
+    }
+
+    function edgeResonance(a, b) {
+      const ac = assemblyCenter(a), bc = assemblyCenter(b);
+      const d = Math.hypot(ac.x - bc.x, ac.y - bc.y);
+      const proximity = clamp01(1 - (d / 55));
+      const overlap = clamp01(boundsOverlapArea(a.bounds, b.bounds, 0.6) / Math.max(1, Math.min(boundsArea(a.bounds), boundsArea(b.bounds))));
+      const sameVector = a.lastVector && b.lastVector && a.lastVector === b.lastVector ? 0.14 : 0;
+      const pressureCouple = clamp01(((Number(a.pressure || 0) + Number(b.pressure || 0)) / 2)) * 0.12;
+      const damageCouple = clamp01(((Number(a.damage || 0) + Number(b.damage || 0)) / 2)) * 0.09;
+      const hitCouple = clamp01(((Number(a.vectorHits || 0) + Number(b.vectorHits || 0)) / 12)) * 0.1;
+      const relation = edgeRelationType(a, b);
+      const relationBoost = /signal_route|route_tracking|traffic_flow|fluid_route|shelter_proximity/.test(relation) ? 0.12 : relation === 'peer_cluster' ? 0.08 : 0.04;
+      return clamp01(proximity * 0.52 + overlap * 0.16 + sameVector + pressureCouple + damageCouple + hitCouple + relationBoost);
+    }
+
+    function buildSceneGraphSnapshot(options) {
+      const opts = options || {};
+      const maxNodes = Math.max(4, Number(opts.maxNodes || contextPreset().maxAssemblies || 12));
+      const maxEdges = Math.max(6, Number(opts.maxEdges || (maxNodes * 2)));
+      const selectedId = opts.selectedId || state.selectedAssemblyId || null;
+      const impact = opts.impact && Number.isFinite(Number(opts.impact.x)) && Number.isFinite(Number(opts.impact.y)) ? { x: Number(opts.impact.x), y: Number(opts.impact.y) } : null;
+
+      let nodeAssemblies = state.assemblies.slice(0, maxNodes);
+      const focusIds = new Set();
+      if (selectedId) focusIds.add(selectedId);
+      if (opts.targetId) focusIds.add(opts.targetId);
+      if (impact) {
+        nearbyAssembliesToPoint(impact.x, impact.y, Math.min(maxNodes, 8)).forEach((n) => focusIds.add(n.id));
+      }
+      if (selectedId) {
+        const sel = state.assemblies.find((a) => a.id === selectedId);
+        if (sel) targetNeighborRelations(sel, impact || assemblyCenter(sel), Math.min(maxNodes, 8)).forEach((n) => focusIds.add(n.id));
+      }
+      if (focusIds.size) {
+        const focusedFirst = [];
+        const seen = new Set();
+        Array.from(focusIds).forEach((id) => {
+          const a = state.assemblies.find((x) => x.id === id);
+          if (a && !seen.has(a.id)) { focusedFirst.push(a); seen.add(a.id); }
+        });
+        state.assemblies.forEach((a) => {
+          if (seen.has(a.id)) return;
+          if (focusedFirst.length >= maxNodes) return;
+          focusedFirst.push(a); seen.add(a.id);
+        });
+        nodeAssemblies = focusedFirst.slice(0, maxNodes);
+      }
+
+      const nodes = nodeAssemblies.map((a) => {
+        const c = assemblyCenter(a);
+        return {
+          id: a.id,
+          name: a.name,
+          archetype: a.archetype || inferArchetype(a.name + ' ' + (a.purpose || '')),
+          center: { x: round(c.x, 1), y: round(c.y, 1) },
+          area: round(boundsArea(a.bounds), 1),
+          vectorHits: Number(a.vectorHits || 0),
+          lastVector: a.lastVector || null,
+          phase: a.statePhase || null,
+          emergent: !!a.emergent
+        };
+      });
+
+      const edges = [];
+      for (let i = 0; i < nodeAssemblies.length; i++) {
+        for (let j = i + 1; j < nodeAssemblies.length; j++) {
+          const a = nodeAssemblies[i], b = nodeAssemblies[j];
+          const ac = assemblyCenter(a), bc = assemblyCenter(b);
+          const dist = Math.hypot(ac.x - bc.x, ac.y - bc.y);
+          const relation = edgeRelationType(a, b);
+          const resonance = edgeResonance(a, b);
+          const overlap = boundsOverlapArea(a.bounds, b.bounds, 0.5);
+          if (dist > 48 && resonance < 0.28 && overlap < 1) continue;
+          edges.push({
+            from: a.id, to: b.id,
+            fromName: a.name, toName: b.name,
+            relation: relation,
+            dist: round(dist, 1),
+            resonance: round(resonance, 2),
+            overlapArea: round(overlap, 1)
+          });
+        }
+      }
+      edges.sort((m, n) => (n.resonance - m.resonance) || (m.dist - n.dist));
+      const slicedEdges = edges.slice(0, maxEdges);
+      const focusEdgeIds = Array.from(focusIds);
+      const focusEdges = focusEdgeIds.length
+        ? slicedEdges.filter((e) => focusIds.has(e.from) || focusIds.has(e.to)).slice(0, Math.max(4, Math.min(maxEdges, 10)))
+        : [];
+      return {
+        nodeCount: nodes.length,
+        edgeCount: slicedEdges.length,
+        focusNodeIds: focusEdgeIds,
+        nodes: nodes,
+        edges: slicedEdges,
+        focusEdges: focusEdges
+      };
+    }
+
+    function buildVectorIndexSnapshot(options) {
+      const opts = options || {};
+      const maxAssemblies = Math.max(4, Number(opts.maxAssemblies || 12));
+      const hot = state.assemblies
+        .map((a) => ({
+          id: a.id,
+          name: a.name,
+          archetype: a.archetype || inferArchetype(a.name + ' ' + (a.purpose || '')),
+          vectorHits: Number(a.vectorHits || 0),
+          lastVector: a.lastVector || null,
+          pressure: round(Number(a.pressure || 0), 2),
+          damage: round(Number(a.damage || 0), 2),
+          phase: a.statePhase || null,
+          score: round(Number(a.vectorHits || 0) + Number(a.pressure || 0) * 2 + Number(a.damage || 0) * 2.2 + (a.lastVector ? 0.4 : 0), 2)
+        }))
+        .sort((m, n) => n.score - m.score)
+        .slice(0, maxAssemblies);
+
+      const vectorCounts = { GOAL: 0, OBSTACLE: 0, SHIFT: 0 };
+      state.worldTextEvents.forEach((e) => {
+        if (!e || !e.vector || !vectorCounts.hasOwnProperty(e.vector)) return;
+        vectorCounts[e.vector] += 1;
+      });
+
+      const recentPaths = state.worldTextEvents
+        .filter((e) => e && e.chain)
+        .slice(0, Math.max(0, Number(opts.recentPaths || 10)))
+        .map((e) => ({
+          id: e.id,
+          tick: e.tick,
+          vector: e.vector,
+          target: e.target,
+          parentEventId: e.parentEventId || null,
+          refs: Array.isArray(e.entityRefs) ? e.entityRefs.map((r) => r.name).slice(0, 5) : []
+        }));
+
+      return {
+        counts: vectorCounts,
+        hotAssemblies: hot,
+        recentPaths: recentPaths
+      };
+    }
+
+    function assemblyStateMachine(target, impact, vector) {
+      if (!target) return null;
+      const c = assemblyCenter(target);
+      const distImpact = impact && Number.isFinite(Number(impact.x)) && Number.isFinite(Number(impact.y))
+        ? Math.hypot(c.x - Number(impact.x), c.y - Number(impact.y))
+        : 0;
+      const area = boundsArea(target.bounds || { x1: 0, y1: 0, x2: 1, y2: 1 });
+      const neighbors = targetNeighborRelations(target, impact, 6);
+      const profile = perspectiveProfileForAssembly(target);
+      const vectorHits = Number(target.vectorHits || 0);
+      const rigidity = clamp(Number(target.rigidity || 0.7), 0.4, 1);
+      const pressure = clamp01((vectorHits / 10) + (distImpact < 12 ? 0.35 : distImpact < 24 ? 0.18 : 0.05));
+      const crowdDensity = clamp01(neighbors.length / 6);
+      const exposure = clamp01((1 - rigidity) * 0.6 + (area > 700 ? 0.25 : 0.08) + crowdDensity * 0.15);
+      const damage = clamp01((target.damage || 0) * 0.75 + (vector === 'OBSTACLE' ? 0.28 : vector === 'SHIFT' ? 0.14 : 0.08) + (distImpact < 10 ? 0.12 : 0));
+      const stability = clamp01(1 - (pressure * 0.42 + damage * 0.38 + exposure * 0.22));
+      let phase = 'tracking';
+      if (vector === 'OBSTACLE' && damage > 0.35) phase = 'evasive';
+      else if (vector === 'SHIFT' && pressure > 0.25) phase = 'reorienting';
+      else if (vector === 'GOAL' && stability > 0.45) phase = 'pursuit';
+      if (crowdDensity > 0.6 && /person|dog/.test(profile.archetype)) phase = phase + '_social';
+      return {
+        subject: target.name,
+        archetype: profile.archetype,
+        perspectiveMode: profile.mode,
+        vector: vector || target.lastVector || null,
+        vectorHits: vectorHits,
+        pressure: round(pressure, 2),
+        damage: round(damage, 2),
+        exposure: round(exposure, 2),
+        stability: round(stability, 2),
+        crowdDensity: round(crowdDensity, 2),
+        distToImpact: round(distImpact, 1),
+        phase: phase,
+        lastVector: target.lastVector || null,
+        recentVectors: Array.isArray(target.vectorHistory) ? target.vectorHistory.slice(-5) : []
+      };
+    }
+
+    function recentR4Lines(limit) {
+      return state.worldTextEvents
+        .filter((e) => e && e.chain && e.chain.r4_psychological)
+        .slice(0, Math.max(0, limit || 6))
+        .map((e) => String(e.chain.r4_psychological || ''));
+    }
+
+    function canonicalizeText(s) {
+      return String(s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function tokenJaccard(a, b) {
+      const sa = new Set(canonicalizeText(a).split(' ').filter(Boolean));
+      const sb = new Set(canonicalizeText(b).split(' ').filter(Boolean));
+      if (!sa.size || !sb.size) return 0;
+      let inter = 0;
+      sa.forEach((t) => { if (sb.has(t)) inter++; });
+      return inter / (sa.size + sb.size - inter);
+    }
+
+    function r4LooksGeneric(text, target) {
+      const t = canonicalizeText(text);
+      if (!t) return true;
+      if (/nearest unit experiences the change/.test(t)) return true;
+      if (/inside its own sensing mode/.test(t)) return true;
+      if (/ecological power dynamics|infrastructure impact|local grammar/.test(t)) return true;
+      if (/community experiences heightened fear|bystanders feel alarmed|residents feel alarmed/.test(t)) return true;
+      if (/local body reads the shift/.test(t) && (!target || !/town|road|street|curb/i.test(String(target.name || '') + ' ' + (target.purpose || '')))) return true;
+      const profile = target ? perspectiveProfileForAssembly(target) : null;
+      const arch = (profile && profile.archetype) || (target && target.archetype);
+      if (target && !/\b(i|my|we|our)\b/.test(t) && arch !== 'town' && arch !== 'sign') return true;
+      if (textFeelsSelfKnowing(text)) return true;
+      return false;
+    }
+
+    function synthesizeR4FromWorldModel(job, target, refs) {
+      if (!target) return 'Therefore the nearest unit experiences the change from inside its own sensing mode.';
+      const profile = perspectiveProfileForAssembly(target);
+      const stateModel = assemblyStateMachine(target, job && job.impact, job && job.vector) || {};
+      const neighbors = targetNeighborRelations(target, job && job.impact, 3);
+      const subject = profile.subjectPronoun;
+      const poss = profile.possessivePronoun;
+      const senses = profile.senses || ['surface', 'pressure', 'edge'];
+      const vector = String((job && job.vector) || target.lastVector || 'SHIFT').toUpperCase();
+      const verbs = (profile.verbs && profile.verbs[vector]) || ['adjust', 'read', 'move'];
+      const v0 = verbs[0] || 'adjust';
+      const v1 = verbs[1] || 'read';
+      const n0 = neighbors[0] ? neighbors[0].name : (refs && refs[0] && refs[0].name) || 'the nearest edge';
+      const n1 = neighbors[1] ? neighbors[1].name : (refs && refs[1] && refs[1].name) || 'the route';
+      const pressureWord = stateModel.pressure > 0.6 ? 'hard' : stateModel.pressure > 0.35 ? 'fast' : 'quiet';
+      const phaseWord = String(stateModel.phase || 'reorienting').replace(/_/g, ' ');
+      const impactTxt = job && job.impact ? (' [' + round(job.impact.x,1) + ',' + round(job.impact.y,1) + ']') : '';
+
+      if (profile.archetype === 'dog') {
+        return 'Therefore ' + subject + ' ' + v0 + ' through ' + senses[0] + ', ' + senses[1] + ', and ' + senses[2]
+          + '; ' + n0 + ' bends ' + poss + ' route while ' + n1 + ' turns the air ' + pressureWord + ' around' + impactTxt + '.';
+      }
+      if (profile.archetype === 'bird') {
+        return 'Therefore ' + subject + ' ' + v0 + ' in ' + senses[1] + ' and ' + senses[0]
+          + '; ' + n0 + ' redraws the perch-line, and ' + n1 + ' makes ' + poss + ' glide feel ' + phaseWord + '.';
+      }
+      if (profile.archetype === 'person') {
+        return 'Therefore ' + subject + ' read the shift through ' + senses[0] + ', ' + senses[4] + ', and ' + senses[5]
+          + '; ' + n0 + ' becomes a warning and ' + n1 + ' pulls the crowd into a ' + phaseWord + ' pattern.';
+      }
+      if (profile.archetype === 'town') {
+        return 'Therefore ' + senses[0] + ' and ' + senses[1]
+          + ' take the push first; ' + n0 + ' and ' + n1 + ' bend the route into a ' + phaseWord + ' pattern.';
+      }
+      return 'Therefore ' + subject + ' ' + v0 + ' through ' + senses[0] + ' and ' + senses[1]
+        + '; ' + n0 + ' pulls one side while ' + n1 + ' pushes the next move ' + pressureWord + '.';
+    }
+
+    function normalizeR4Psychological(rawText, job, target, entityRefs) {
+      let text = String(rawText || '').trim();
+      const recent = recentR4Lines(6);
+      const tooSimilar = recent.some((r) => tokenJaccard(r, text) > 0.72);
+      if (!text || r4LooksGeneric(text, target) || tooSimilar || textFeelsSelfKnowing(text)) {
+        text = synthesizeR4FromWorldModel(job, target, entityRefs);
+      }
+      if (!/^therefore\b/i.test(text)) text = 'Therefore ' + text.charAt(0).toLowerCase() + text.slice(1);
+      return text;
+    }
+
+    function buildRippleGraphTrace(job, target, entityRefs) {
+      const impact = job && job.impact ? { x: Number(job.impact.x), y: Number(job.impact.y) } : null;
+      const localGraph = buildSceneGraphSnapshot({
+        selectedId: target ? target.id : state.selectedAssemblyId,
+        targetId: target ? target.id : null,
+        impact: impact,
+        maxNodes: 12,
+        maxEdges: 14
+      });
+      let focusEdges = Array.isArray(localGraph.focusEdges) ? localGraph.focusEdges.slice() : [];
+      if (!focusEdges.length && Array.isArray(localGraph.edges)) focusEdges = localGraph.edges.slice(0, 6);
+
+      const refs = Array.isArray(entityRefs) ? entityRefs : [];
+      const linkedRefNames = new Set(refs.filter((r) => r && r.id).map((r) => String(r.name || '')));
+      const unlinkedRefs = refs.filter((r) => r && !r.id).map((r) => ({ name: r.name, archetype: r.archetype || 'unknown', purpose: r.purpose || '' }));
+
+      const vectorIndex = buildVectorIndexSnapshot({ maxAssemblies: 6, recentPaths: 6 });
+      return {
+        target: target ? { id: target.id, name: target.name, archetype: target.archetype || inferArchetype(target.name), statePhase: target.statePhase || null } : null,
+        vector: job ? job.vector : null,
+        impact: impact ? { x: round(impact.x, 1), y: round(impact.y, 1) } : null,
+        focusEdges: focusEdges.slice(0, 8).map((e) => ({
+          from: e.fromName || e.from,
+          to: e.toName || e.to,
+          relation: e.relation,
+          dist: e.dist,
+          resonance: e.resonance
+        })),
+        linkedRefs: Array.from(linkedRefNames),
+        pendingRefs: unlinkedRefs.slice(0, 5),
+        hotAssemblies: Array.isArray(vectorIndex.hotAssemblies) ? vectorIndex.hotAssemblies.slice(0, 5).map((h) => ({
+          name: h.name, lastVector: h.lastVector || null, phase: h.phase || null, score: h.score
+        })) : []
+      };
+    }
+
+    function appendGraphProofSuffix(text, graphTrace, stageKey) {
+      let out = String(text || '');
+      if (/\[proof:/i.test(out) || /\[path:/i.test(out)) return out;
+      if (!graphTrace || !Array.isArray(graphTrace.focusEdges) || !graphTrace.focusEdges.length) return out;
+      const edge = graphTrace.focusEdges[Math.min(stageKey || 0, graphTrace.focusEdges.length - 1)];
+      if (!edge) return out;
+      const suffix = ' [Path: ' + edge.from + ' -> ' + edge.to + ' :: ' + edge.relation + ' r=' + edge.resonance + ']';
+      return out + suffix;
+    }
+
+    function applyRippleStateFeedback(event, target) {
+      if (!target || !event || !event.chain) return;
+      target.rippleCount = Number(target.rippleCount || 0) + 1;
+      target.lastRippleTick = event.tick;
+      target.lastVector = event.vector || target.lastVector || null;
+      if (!Array.isArray(target.vectorHistory)) target.vectorHistory = [];
+      if (event.vector) {
+        target.vectorHistory.push(event.vector);
+        if (target.vectorHistory.length > 8) target.vectorHistory = target.vectorHistory.slice(-8);
+      }
+      const sm = assemblyStateMachine(target, event.impact, event.vector);
+      if (sm) {
+        target.statePhase = sm.phase;
+        target.damage = clamp01(Number(target.damage || 0) * 0.65 + Number(sm.damage || 0) * 0.55);
+        target.pressure = clamp01(Number(target.pressure || 0) * 0.6 + Number(sm.pressure || 0) * 0.6);
+      }
+    }
+
+    function nearbyAssembliesToPoint(x, y, limit, excludeId) {
+      const px = Number(x), py = Number(y);
+      if (!Number.isFinite(px) || !Number.isFinite(py)) return [];
+      return state.assemblies
+        .filter((a) => !excludeId || a.id !== excludeId)
+        .map((a) => {
+          const c = assemblyCenter(a);
+          return { a, d: Math.hypot(c.x - px, c.y - py) };
+        })
+        .sort((m, n) => m.d - n.d)
+        .slice(0, Math.max(0, limit || 4))
+        .map((m) => ({
+          id: m.a.id,
+          name: m.a.name,
+          archetype: m.a.archetype || inferArchetype(m.a.name),
+          purpose: m.a.purpose || '',
+          dist: round(m.d, 1),
+          bounds: m.a.bounds
+        }));
+    }
+
+    function recentRippleSummaries(limit) {
+      return state.worldTextEvents
+        .filter((e) => e && e.chain)
+        .slice(0, Math.max(0, limit || 4))
+        .map((e) => ({
+          tick: e.tick,
+          vector: e.vector,
+          target: e.target,
+          fracturePoint: e.chain && e.chain.fracturePoint ? String(e.chain.fracturePoint).slice(0, 160) : '',
+          refs: Array.isArray(e.entityRefs) ? e.entityRefs.map((r) => r.name).slice(0, 6) : []
+        }));
+    }
+
+    function sceneCodeSnapshot(opts) {
+      const options = opts || {};
+      const preset = contextPreset();
+      const counts = countAgentsByAssembly();
+      const sel = selectedAssembly();
+      const assemblies = state.assemblies.map((a) => ({
+        id: a.id,
+        name: a.name,
+        archetype: a.archetype || inferArchetype(a.name + ' ' + (a.purpose || '')),
+        emergent: !!a.emergent,
+        dots: counts[a.id] || 0,
+        rigidity: round(Number(a.rigidity || 0.7), 2),
+        bounds: a.bounds,
+        purpose: a.purpose || '',
+        vectorHits: a.vectorHits || 0,
+        lastVector: a.lastVector || null,
+        statePhase: a.statePhase || null,
+        pressure: Number.isFinite(Number(a.pressure)) ? round(Number(a.pressure), 2) : null,
+        damage: Number.isFinite(Number(a.damage)) ? round(Number(a.damage), 2) : null
+      }));
+      const selected = sel ? assemblies.find((a) => a.id === sel.id) || null : null;
+      const impact = options.impact && Number.isFinite(Number(options.impact.x)) && Number.isFinite(Number(options.impact.y))
+        ? { x: round(Number(options.impact.x), 1), y: round(Number(options.impact.y), 1) }
+        : null;
+      const nearbyImpact = impact ? nearbyAssembliesToPoint(impact.x, impact.y, options.nearbyLimit || preset.nearbyLimit, options.excludeId || null) : [];
+      const selectedCenter = sel ? assemblyCenter(sel) : null;
+      const nearbySelected = selectedCenter ? nearbyAssembliesToPoint(selectedCenter.x, selectedCenter.y, options.selectedNearbyLimit || preset.selectedNearbyLimit, sel.id) : [];
+      const pendingCount = state.worldTextEvents.filter((e) => e && e.type === 'RIPPLE_PENDING').length;
+      return {
+        scene: {
+          label: state.stats.scene || 'IDLE',
+          directive: latestDirectiveText(),
+          assemblyCount: state.assemblies.length,
+          particleCount: sim.agents.length,
+          coherence: round(Number(state.stats.coherence || 0), 1),
+          selectedAssemblyId: state.selectedAssemblyId || null,
+          activeTool: state.activeTool
+        },
+        context: {
+          depth: state.context.depth,
+          worldEventLimit: worldEventLimit(),
+          sceneCodePreset: {
+            maxAssemblies: options.maxAssemblies || preset.maxAssemblies,
+            nearbyLimit: options.nearbyLimit || preset.nearbyLimit,
+            selectedNearbyLimit: options.selectedNearbyLimit || preset.selectedNearbyLimit,
+            recentRippleLimit: options.recentRippleLimit || preset.recentRippleLimit
+          }
+        },
+        selectedAssembly: selected,
+        selectedWorldState: sel ? assemblyStateMachine(sel, impact, options.vector || null) : null,
+        assemblies: assemblies.slice(0, options.maxAssemblies || preset.maxAssemblies),
+        sceneGraph: buildSceneGraphSnapshot({
+          selectedId: sel ? sel.id : null,
+          targetId: options.targetId || (sel ? sel.id : null),
+          impact: impact,
+          maxNodes: Math.min(options.maxAssemblies || preset.maxAssemblies, options.mode === 'preview' ? Math.max(10, preset.sceneCodeAssembliesPreview) : (options.maxAssemblies || preset.maxAssemblies)),
+          maxEdges: Math.max(8, (options.nearbyLimit || preset.nearbyLimit) * 2)
+        }),
+        vectorIndex: buildVectorIndexSnapshot({
+          maxAssemblies: Math.min(12, options.maxAssemblies || preset.maxAssemblies),
+          recentPaths: Math.max(6, options.recentRippleLimit || preset.recentRippleLimit)
+        }),
+        nearbyToImpact: nearbyImpact,
+        nearbyToSelected: nearbySelected,
+        recentRipples: recentRippleSummaries(options.recentRippleLimit || preset.recentRippleLimit),
+        recentDirectives: recentDirectiveSummaries(Math.max(3, Math.ceil((options.recentRippleLimit || preset.recentRippleLimit) / 2))),
+        queue: {
+          directiveBusy: !!state.directiveBusy,
+          rippleBusy: !!state.rippleBusy,
+          pendingRippleCards: pendingCount,
+          queuedRippleJobs: state.rippleQueue.length
+        },
+        request: {
+          mode: options.mode || 'inspect',
+          vector: options.vector || null,
+          target: options.target || null,
+          impact: impact
+        }
+      };
+    }
+
+    function sceneCodeSnapshotText(opts) {
+      try {
+        return JSON.stringify(sceneCodeSnapshot(opts), null, 2);
+      } catch (err) {
+        return '{\"error\":\"sceneCodeSnapshot failed: ' + String(err && err.message ? err.message : err).replace(/\"/g, '\\\\\"') + '\"}';
+      }
+    }
+
+    function renderSceneCodePreview(force) {
+      if (!els.aiSceneCode) return;
+      if (!state.ai.panelOpen && !force) return;
+      const preset = contextPreset();
+      const text = sceneCodeSnapshotText({
+        mode: 'preview',
+        maxAssemblies: preset.sceneCodeAssembliesPreview,
+        nearbyLimit: preset.nearbyLimit,
+        selectedNearbyLimit: preset.selectedNearbyLimit,
+        recentRippleLimit: preset.recentRippleLimit
+      });
+      if (!force && state.uiCache.sceneCodeSig === text) return;
+      state.uiCache.sceneCodeSig = text;
+      els.aiSceneCode.value = text;
+    }
+
+    function setAiStatus(msg, tone) {
+      state.ai.status = msg;
+      els.aiStatus.textContent = msg;
+      els.aiStatus.style.color = tone === 'ok' ? '#d8ffd0' : tone === 'err' ? '#ffb8b8' : tone === 'busy' ? '#fff2a6' : '#9dcc8f';
+      queueRender();
+    }
+    function setAiRoute(label) {
+      state.ai.routeLabel = label || 'MOCK_LINK';
+      els.llmRouteNote.textContent = state.ai.routeLabel;
+      queueRender();
+    }
+
+    function queueRender() {
+      if (state.renderQueued) return;
+      state.renderQueued = true;
+      requestAnimationFrame(() => {
+        state.renderQueued = false;
+        renderUI();
+      });
+    }
+
+    function renderUI() {
+      renderHeader();
+      renderStructureOps();
+      renderAssemblyList();
+      renderToolPalette();
+      renderFocusOverlay();
+      renderEventList();
+      renderDirectiveControls();
+      renderAiModalState();
+      renderSceneCodePreview();
+    }
+
+    function renderHeader() {
+      els.sceneLabel.textContent = state.stats.scene || 'IDLE';
+      const c = Number(state.stats.coherence || 0);
+      els.coherenceValue.textContent = c.toFixed(1) + '%';
+      els.coherenceValue.className = 'value' + (c > 95 ? ' good' : '');
+      els.llmRouteNote.textContent = state.ai.routeLabel;
+      els.aiLinkBtn.textContent = state.ai.panelOpen ? 'AI_Link*' : 'AI_Link';
+    }
+
+    function renderStructureOps() {
+      const sel = selectedAssembly();
+      const busy = !!state.directiveBusy;
+      const mergeArmedId = state.structure.mergeArmedId;
+      const mergeArmed = mergeArmedId ? state.assemblies.find((a) => a.id === mergeArmedId) : null;
+      [els.structCascadeBtn, els.structDupBtn, els.structMergeBtn, els.structRerollBtn, els.structRearrangeBtn, els.structBurnBtn, els.structDeleteBtn].forEach((b) => {
+        if (!b) return;
+        b.disabled = busy || !sel;
+      });
+      if (els.structRebalanceBtn) els.structRebalanceBtn.disabled = busy || !state.assemblies.length;
+      if (els.clearQueueBtn) els.clearQueueBtn.disabled = !state.rippleQueue.length;
+      if (els.clearRipplesBtn) {
+        const rippleLike = state.worldTextEvents.some((e) => e && (e.chain || e.type === 'RIPPLE_PENDING'));
+        els.clearRipplesBtn.disabled = !rippleLike;
+      }
+      if (els.clearEmergentBtn) els.clearEmergentBtn.disabled = !state.assemblies.some((a) => a && a.emergent);
+      if (els.clearContextBtn) els.clearContextBtn.disabled = !state.worldTextEvents.length;
+      if (els.cleanSlateBtn) els.cleanSlateBtn.disabled = busy && !state.assemblies.length;
+      els.structMergeBtn.classList.toggle('merge-armed', !!mergeArmed);
+      if (!mergeArmed) setOpButtonLabel(els.structMergeBtn, '[M]', 'Merge');
+      else if (sel && sel.id !== mergeArmed.id) setOpButtonLabel(els.structMergeBtn, '[M]', 'Merge->Sel');
+      else setOpButtonLabel(els.structMergeBtn, '[M]', 'CancelMerge');
+      if (els.contextDepthBtn) {
+        const depth = String(state.context.depth || 'medium').toUpperCase();
+        setOpButtonLabel(els.contextDepthBtn, '[CTX]', 'Ctx:' + depth);
+        els.contextDepthBtn.classList.toggle('active', state.context.depth === 'long');
+      }
+
+      if (busy) els.structOpsStatus.textContent = 'directive busy // structural ops paused';
+      else if (mergeArmed && sel && mergeArmed.id !== sel.id) els.structOpsStatus.textContent = 'merge armed: ' + mergeArmed.name + ' -> ' + sel.name;
+      else if (mergeArmed) els.structOpsStatus.textContent = 'merge armed on ' + mergeArmed.name + ' // select target then press merge';
+      else if (sel) els.structOpsStatus.textContent = state.structure.status || ('selected ' + sel.name);
+      else els.structOpsStatus.textContent = 'select an assembly to operate // merge is arm→target';
+
+      if (els.structOpsLegend) {
+        const p = contextPreset();
+        const rippleCount = state.worldTextEvents.filter((e) => e && (e.chain || e.type === 'RIPPLE_PENDING')).length;
+        els.structOpsLegend.textContent =
+          'context=' + String(state.context.depth).toUpperCase()
+          + ' // events=' + state.worldTextEvents.length + '/' + worldEventLimit()
+          + ' // queued=' + state.rippleQueue.length + (state.rippleBusy ? ' (+1 active)' : '')
+          + ' // ripples=' + rippleCount
+          + ' // sceneCode assemblies<' + p.maxAssemblies + ' nearby<' + p.nearbyLimit;
+      }
+    }
+
+    function renderAssemblyList() {
+      const counts = countAgentsByAssembly();
+      const sig = state.assemblies.map((a) => [a.id, a.name, state.selectedAssemblyId === a.id ? 1 : 0, counts[a.id] || 0, state.structure.mergeArmedId === a.id ? 1 : 0].join(':')).join('|');
+      if (state.uiCache.assemblySig === sig) return;
+      state.uiCache.assemblySig = sig;
+
+      const frag = document.createDocumentFragment();
+      const globalBtn = document.createElement('button');
+      globalBtn.type = 'button';
+      globalBtn.className = 'assembly-global' + (state.selectedAssemblyId == null ? ' active' : '');
+      globalBtn.dataset.action = 'select-global';
+      globalBtn.textContent = 'GLOBAL_FIELD_VIEW';
+      frag.appendChild(globalBtn);
+
+      state.assemblies.forEach((a) => {
+        const card = document.createElement('div');
+        card.className = 'assembly-card' + (state.selectedAssemblyId === a.id ? ' active' : '') + (state.structure.mergeArmedId === a.id ? ' merge-armed' : '');
+        card.dataset.action = 'select-assembly';
+        card.dataset.id = a.id;
+
+        const top = document.createElement('div'); top.className = 'assembly-top';
+        const name = document.createElement('div'); name.className = 'assembly-name'; name.textContent = a.name;
+        const sw = document.createElement('div'); sw.className = 'swatch'; sw.style.backgroundColor = a.color;
+        top.append(name, sw);
+
+        const purpose = document.createElement('div'); purpose.className = 'assembly-purpose'; purpose.textContent = a.purpose || '';
+
+        const meta = document.createElement('div'); meta.className = 'assembly-meta';
+        const dots = document.createElement('span'); dots.textContent = 'dots:' + String(counts[a.id] || 0);
+        const kind = document.createElement('span'); kind.textContent = (a.emergent ? 'emergent' : (a.archetype || 'assembly'));
+        meta.append(dots, kind);
+
+        card.append(top, purpose, meta);
+        if (state.selectedAssemblyId === a.id) {
+          const tag = document.createElement('div'); tag.className = 'assembly-tag'; tag.textContent = 'FOCUSED';
+          card.appendChild(tag);
+        }
+        frag.appendChild(card);
+      });
+
+      els.assemblyList.innerHTML = '';
+      els.assemblyList.appendChild(frag);
+    }
+
+    function renderToolPalette() {
+      els.vectorPalette.querySelectorAll('[data-tool]').forEach((b) => {
+        const tool = b.dataset.tool;
+        b.classList.toggle('active', tool === state.activeTool);
+      });
+      els.simCanvas.classList.toggle('vector-cursor', state.activeTool !== 'SELECT');
+    }
+
+    function renderFocusOverlay() {
+      const a = selectedAssembly();
+      if (!a) { els.focusOverlay.classList.add('hidden'); return; }
+      els.focusTitle.textContent = 'FOCUS::' + String(a.name || '').toUpperCase();
+      els.focusDiag.textContent = '"' + (a.diagnostic || '') + '"';
+      els.focusOverlay.classList.remove('hidden');
+    }
+
+    function renderDirectiveControls() {
+      const busy = !!(state.directiveBusy || state.rippleBusy);
+      const queueCount = state.rippleQueue.length + (state.rippleBusy ? 1 : 0);
+      els.directiveInput.value = state.directiveText;
+      els.directiveInput.disabled = busy;
+      els.submitBtn.disabled = busy;
+      els.submitBtn.textContent = busy && queueCount ? ('Execute [' + queueCount + ']') : 'Execute';
+      els.directiveIcon.classList.toggle('processing', busy);
+      els.directiveIcon.textContent = busy ? '[*]' : '>_';
+      const sel = selectedAssembly();
+      els.additiveBadge.classList.toggle('hidden', !sel);
+      els.directiveInput.placeholder = busy
+        ? 'ARCHITECTING_REALITY...'
+        : sel
+          ? ('ADD_TO_SCENE::[' + String(sel.name || '').toUpperCase() + '] (e.g. add curb lane, bins, fence)...')
+          : 'GENERATE_BASE_REALITY (e.g. dog town, flooded market, pigeon missile)...';
+      els.cohesionSlider.value = String(state.settings.cohesion);
+      els.cohesionVal.textContent = Number(state.settings.cohesion).toFixed(1);
+      els.agentCountSlider.value = String(state.settings.agentCount);
+      els.agentCountVal.textContent = String(state.settings.agentCount);
+    }
+
+    function renderAiModalState() {
+      els.aiModal.classList.toggle('open', !!state.ai.panelOpen);
+      els.aiModal.setAttribute('aria-hidden', state.ai.panelOpen ? 'false' : 'true');
+    }
+
+    function renderEventList() {
+      const sig = buildEventSignature(state.worldTextEvents);
+      if (state.uiCache.eventSig === sig) return;
+      state.uiCache.eventSig = sig;
+      els.eventList.innerHTML = '';
+      if (!state.worldTextEvents.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.innerHTML = '[+] Strike elements with vector tools<br>to calculate physical ripples and materialize emergent entities.';
+        els.eventList.appendChild(empty);
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      state.worldTextEvents.forEach((e) => {
+        if (e.type === 'DIRECTIVE') { frag.appendChild(renderDirectiveEvent(e)); return; }
+        if (e.type === 'STRUCT_OP') { frag.appendChild(renderStructOpEvent(e)); return; }
+        if (e.type === 'RIPPLE_PENDING') { frag.appendChild(renderPendingEvent(e)); return; }
+        if (e.chain) { frag.appendChild(renderRippleEvent(e)); return; }
+      });
+      els.eventList.appendChild(frag);
+    }
+
+    function buildEventSignature(list) {
+      if (!list.length) return 'empty';
+      return list.map((e) => {
+        if (!e) return 'x';
+        if (e.type === 'DIRECTIVE') return 'D:' + e.id + ':' + (e.content || '');
+        if (e.type === 'STRUCT_OP') return 'S:' + e.id + ':' + (e.label || '') + ':' + (e.detail || '');
+        if (e.type === 'RIPPLE_PENDING') return 'Q:' + [e.id, e.status || '', e.queuePos || 0, Math.floor(((performance.now() - (e.queuedAt || performance.now())) / 250))].join(':');
+        return 'R:' + [e.id, e.tick, e.vector, e.target, (e.entityRefs || []).length, e.rev || 0].join(':');
+      }).join('|');
+    }
+
+    function renderDirectiveEvent(e) {
+      const wrap = document.createElement('div'); wrap.className = 'evt evt-note';
+      wrap.innerHTML = '<div class="k">JOCKEY_INPUT</div><div class="v"></div>';
+      wrap.querySelector('.v').textContent = e.content || '';
+      return wrap;
+    }
+
+    function renderStructOpEvent(e) {
+      const wrap = document.createElement('div'); wrap.className = 'evt evt-note';
+      wrap.style.borderRightColor = 'var(--gold)';
+      wrap.innerHTML = '<div class="k" style="color:var(--gold)">STRUCT_OP</div><div class="v"></div>';
+      wrap.querySelector('.v').textContent = (e.label || 'OP') + (e.detail ? (' :: ' + e.detail) : '');
+      return wrap;
+    }
+
+    function renderPendingEvent(e) {
+      const wrap = document.createElement('div');
+      wrap.className = 'evt evt-pending' + (e.status === 'processing' ? ' processing' : '');
+      const label = document.createElement('div'); label.className = 'label';
+      const qTag = e.status === 'processing' ? 'ACTIVE' : (e.queuePos ? ('Q' + e.queuePos) : 'QUEUED');
+      label.textContent = (e.status === 'processing' ? 'RIPPLE_PROCESSING' : 'RIPPLE_QUEUED') + ' // ' + (e.vector || 'SHIFT') + ' // ' + qTag;
+      const sub = document.createElement('div'); sub.className = 'sub';
+      const age = Math.max(0, Math.round(performance.now() - (e.queuedAt || performance.now())));
+      sub.textContent = 'TICK_' + String(e.tick || 0) + ' // TRGT::' + (e.target || 'GLOBAL_GRID') + ' @ [' + round((e.impact && e.impact.x) || 0, 1) + ',' + round((e.impact && e.impact.y) || 0, 1) + '] // ' + age + 'ms';
+      wrap.append(label, sub);
+      if (e.error) {
+        const err = document.createElement('div'); err.className = 'err'; err.textContent = 'ERROR :: ' + e.error;
+        wrap.appendChild(err);
+      }
+      return wrap;
+    }
+
+    function renderRippleEvent(e) {
+      const wrap = document.createElement('div'); wrap.className = 'evt';
+      const head = document.createElement('div'); head.className = 'evt-head ' + (e.vector === 'GOAL' ? 'goal' : e.vector === 'OBSTACLE' ? 'obstacle' : 'shift');
+      const title = document.createElement('div'); title.textContent = 'RIPPLE_TICK_' + e.tick + ' // TRGT::' + (e.target || 'GLOBAL_GRID');
+      const actions = document.createElement('div'); actions.className = 'evt-actions';
+      [['continue','Continue',''], ['materialize','Materialize','gold']].forEach(([act, txt, cls]) => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'evt-btn' + (cls ? (' ' + cls) : ''); b.dataset.rippleAction = act; b.dataset.rippleId = String(e.id); b.textContent = txt; actions.appendChild(b);
+      });
+      head.append(title, actions);
+
+      const chain = document.createElement('div'); chain.className = 'chain';
+      chain.append(
+        chainRow('l0', 'L0_THE_STONE', e.chain.stone || ''),
+        chainRow('r1', 'R1_PHYSICAL', e.chain.r1_physical || ''),
+        chainRow('r2', 'R2_INFRASTRUCTURE', e.chain.r2_infrastructure || ''),
+        chainRow('r3', 'R3_POWER', e.chain.r3_power || ''),
+        chainRow('r4', 'R4_PSYCHOLOGICAL', e.chain.r4_psychological || '', true),
+        chainRow('fracture', 'FRACTURE_POINT', e.chain.fracturePoint || '')
+      );
+
+      wrap.append(head, chain);
+      const refs = Array.isArray(e.entityRefs) ? e.entityRefs : [];
+      if (refs.length) {
+        const rb = document.createElement('div'); rb.className = 'ref-block';
+        refs.forEach((r) => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'ref-chip';
+          chip.dataset.rippleAction = r.id ? 'focus-ref' : 'spawn-ref';
+          chip.dataset.rippleId = String(e.id);
+          if (r.id) chip.dataset.assemblyId = r.id;
+          chip.dataset.refName = r.name;
+          chip.innerHTML = '<span class="dot"></span><span></span>';
+          chip.querySelector('.dot').style.background = r.color || '#1e5c12';
+          chip.querySelector('span:last-child').textContent = r.name;
+          rb.appendChild(chip);
+        });
+        wrap.appendChild(rb);
+      }
+      if (e.graphTrace && (Array.isArray(e.graphTrace.focusEdges) && e.graphTrace.focusEdges.length || Array.isArray(e.graphTrace.hotAssemblies) && e.graphTrace.hotAssemblies.length)) {
+        const gb = document.createElement('div'); gb.className = 'graph-block';
+        const gh = document.createElement('div'); gh.className = 'graph-head'; gh.textContent = 'Graph_Trace // resonance paths';
+        gb.appendChild(gh);
+        (e.graphTrace.focusEdges || []).slice(0, 4).forEach((edge) => {
+          const row = document.createElement('div'); row.className = 'graph-row';
+          const lhs = document.createElement('div');
+          lhs.textContent = String(edge.from || '?') + ' -> ' + String(edge.to || '?') + ' // ' + String(edge.relation || 'adjacent');
+          const rhs = document.createElement('div'); rhs.className = 'meta';
+          rhs.textContent = 'r=' + String(edge.resonance != null ? edge.resonance : '?') + ' d=' + String(edge.dist != null ? edge.dist : '?');
+          row.append(lhs, rhs);
+          gb.appendChild(row);
+        });
+        if (Array.isArray(e.graphTrace.hotAssemblies) && e.graphTrace.hotAssemblies.length) {
+          const hot = document.createElement('div'); hot.className = 'graph-hot';
+          hot.textContent = 'hot: ' + e.graphTrace.hotAssemblies.slice(0, 4).map((h) => h.name + (h.lastVector ? ('/' + h.lastVector) : '')).join(', ');
+          gb.appendChild(hot);
+        }
+        wrap.appendChild(gb);
+      }
+      return wrap;
+    }
+
+    function chainRow(kind, label, text, italic) {
+      const row = document.createElement('div'); row.className = 'chain-row ' + kind;
+      const arrow = document.createElement('div'); arrow.className = 'arrow'; arrow.textContent = kind === 'l0' ? '>' : 'L';
+      const body = document.createElement('div');
+      const k = document.createElement('div'); k.className = 'k'; k.textContent = label;
+      const v = document.createElement('div'); v.className = 'v'; v.textContent = text || '';
+      if (italic) v.style.fontStyle = 'italic';
+      body.append(k, v);
+      row.append(arrow, body);
+      return row;
+    }
+
+    function countAgentsByAssembly() {
+      const m = Object.create(null);
+      for (let i = 0; i < sim.agents.length; i++) {
+        const id = sim.agents[i].assemblyId;
+        if (!id) continue;
+        m[id] = (m[id] || 0) + 1;
+      }
+      return m;
+    }
+
+    function makeAgent() {
+      return {
+        id: Math.random().toString(36).slice(2, 11),
+        pos: { x: Math.random() * sim.w, y: Math.random() * sim.h },
+        vel: { x: 0, y: 0 },
+        targetPos: null,
+        assemblyId: null,
+        color: COLORS.field,
+        locked: false,
+        newborn: true
+      };
+    }
+
+    function spawnAgents(count) {
+      const maxTotal = 4200;
+      const n = Math.max(0, Math.min(Number(count) || 0, maxTotal - sim.agents.length));
+      const out = [];
+      for (let i = 0; i < n; i++) { const a = makeAgent(); sim.agents.push(a); out.push(a); }
+      return out;
+    }
+
+    function initSim() {
+      sim.agents = [];
+      sim.forceFields = [];
+      for (let i = 0; i < state.settings.agentCount; i++) sim.agents.push(makeAgent());
+      sim.ticks = 0;
+      sim.lastTime = 0;
+      queueRender();
+    }
+
+    function ensureCanvasSize() {
+      const rect = els.canvasWrap.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(320, Math.floor(rect.width));
+      const h = Math.max(220, Math.floor(rect.height));
+      els.simCanvas.width = Math.floor(w * dpr);
+      els.simCanvas.height = Math.floor(h * dpr);
+      const ctx = els.simCanvas.getContext('2d');
+      if (ctx) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = false; }
+      state.canvas.width = w; state.canvas.height = h; state.canvas.dpr = dpr;
+    }
+
+    function tickSim() {
+      sim.ticks += 1;
+      const cohesion = Number(state.settings.cohesion || 2);
+      const precision = Number(state.settings.precision || 5);
+      let totalDist = 0;
+      let tracked = 0;
+
+      sim.forceFields = sim.forceFields.filter((f) => f.life > 0);
+      sim.forceFields.forEach((f) => { f.life -= 0.02; f.radius += f.expansionRate; });
+
+      for (let i = 0; i < sim.agents.length; i++) {
+        const a = sim.agents[i];
+        let vectorForce = { x: 0, y: 0 };
+        let disturbed = false;
+
+        for (let j = 0; j < sim.forceFields.length; j++) {
+          const f = sim.forceFields[j];
+          const dist = vec2.dist(f.pos, a.pos);
+          if (dist < f.radius && dist > f.radius - 10) {
+            disturbed = true;
+            a.locked = false;
+            const dir = vec2.norm(vec2.sub(a.pos, f.pos));
+            if (f.type === 'GOAL') vectorForce = vec2.add(vectorForce, vec2.mult(dir, -0.8 * f.power));
+            else if (f.type === 'OBSTACLE') vectorForce = vec2.add(vectorForce, vec2.mult(dir, 1.5 * f.power));
+            else vectorForce = vec2.add(vectorForce, { x: -dir.y * f.power, y: dir.x * f.power });
+          }
+        }
+
+        let targetForce = { x: 0, y: 0 };
+        if (a.targetPos && !disturbed) {
+          tracked += 1;
+          const diff = vec2.sub(a.targetPos, a.pos);
+          const dist = vec2.dist(a.targetPos, a.pos);
+          totalDist += dist;
+          if (dist < 0.45) {
+            a.locked = true; a.vel = { x: 0, y: 0 }; a.pos = { x: a.targetPos.x, y: a.targetPos.y };
+          } else {
+            a.locked = false; targetForce = vec2.mult(vec2.norm(diff), 0.3 * cohesion);
+          }
+        } else if (!disturbed) {
+          a.vel = vec2.mult(a.vel, 0.84);
+        }
+
+        const friction = a.locked ? 0.0 : 0.85;
+        a.vel = vec2.add(a.vel, vectorForce);
+        a.vel.x = (a.vel.x + targetForce.x + (Math.random() - 0.5) * (precision / 100)) * friction;
+        a.vel.y = (a.vel.y + targetForce.y + (Math.random() - 0.5) * (precision / 100)) * friction;
+        a.pos.x = (a.pos.x + a.vel.x + sim.w) % sim.w;
+        a.pos.y = (a.pos.y + a.vel.y + sim.h) % sim.h;
+      }
+
+      const coherence = tracked > 0 ? Math.max(0, 100 - (totalDist / tracked) * 8) : 0;
+      if (sim.ticks % 10 === 0) {
+        state.stats.pop = sim.agents.length;
+        state.stats.coherence = coherence;
+        queueRender();
+      }
+    }
+
+    function drawSim(ctx, w, h) {
+      const sx = w / sim.w, sy = h / sim.h;
+      ctx.save();
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      ctx.restore();
+
+      ctx.fillStyle = '#010501';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = 'rgba(5,18,5,0.95)';
+      ctx.lineWidth = 0.5;
+      for (let i = 0; i <= 10; i++) {
+        const x = (i / 10) * w;
+        const y = (i / 10) * h;
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+
+      state.assemblies.forEach((a) => {
+        const x1 = (a.bounds.x1 / 100) * w, y1 = (a.bounds.y1 / 100) * h;
+        const x2 = (a.bounds.x2 / 100) * w, y2 = (a.bounds.y2 / 100) * h;
+        const selected = state.selectedAssemblyId === a.id;
+        if (selected) {
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1;
+          ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+          ctx.fillStyle = withAlpha(a.color, 0.12); ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+          ctx.beginPath(); ctx.moveTo(x1, y1 + (y2 - y1) / 2); ctx.lineTo(x2, y1 + (y2 - y1) / 2); ctx.moveTo(x1 + (x2 - x1) / 2, y1); ctx.lineTo(x1 + (x2 - x1) / 2, y2);
+          ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.stroke();
+          ctx.fillStyle = '#fff'; ctx.font = '10px monospace'; ctx.fillText('[' + String(a.name || '').toUpperCase() + ']', x1, Math.max(10, y1 - 5));
+        } else if (!state.selectedAssemblyId || a.emergent) {
+          ctx.strokeStyle = withAlpha(a.color, state.selectedAssemblyId ? 0.16 : 0.22);
+          ctx.lineWidth = state.selectedAssemblyId ? 0.35 : 0.5;
+          ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+        }
+      });
+
+      for (let i = 0; i < sim.agents.length; i++) {
+        const a = sim.agents[i];
+        const focused = state.selectedAssemblyId && a.assemblyId === state.selectedAssemblyId;
+        const dimmed = state.selectedAssemblyId && a.assemblyId !== state.selectedAssemblyId;
+        ctx.globalAlpha = dimmed ? 0.14 : 1.0;
+        ctx.fillStyle = a.color;
+        ctx.beginPath();
+        const r = a.locked ? 1.5 : 1.0;
+        ctx.arc(a.pos.x * sx, a.pos.y * sy, r, 0, Math.PI * 2);
+        if (focused) { ctx.shadowBlur = 10; ctx.shadowColor = '#fff'; } else { ctx.shadowBlur = 0; }
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.shadowBlur = 0;
+
+      sim.forceFields.forEach((f) => {
+        ctx.beginPath(); ctx.arc(f.pos.x * sx, f.pos.y * sy, f.radius * sx, 0, Math.PI * 2);
+        const alpha = (0.18 + clamp01(f.life) * 0.42).toFixed(3);
+        ctx.strokeStyle = f.type === 'GOAL' ? 'rgba(255,215,0,' + alpha + ')' : f.type === 'OBSTACLE' ? 'rgba(255,51,51,' + alpha + ')' : 'rgba(0,255,255,' + alpha + ')';
+        ctx.lineWidth = Math.max(0.7, 1.1 + f.life);
+        ctx.stroke();
+      });
+
+      state.worldTextEvents.filter((e) => e && e.type === 'RIPPLE_PENDING' && e.impact).forEach((e) => {
+        const x = Number(e.impact.x), y = Number(e.impact.y);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+        const pulse = 2 + (((sim.ticks + ((e.queuePos || 0) * 3)) % 24) / 24) * 7;
+        ctx.beginPath(); ctx.arc(x * sx, y * sy, pulse, 0, Math.PI * 2);
+        ctx.strokeStyle = e.status === 'processing' ? 'rgba(255,255,255,0.6)' : 'rgba(255,215,0,0.28)';
+        ctx.lineWidth = e.status === 'processing' ? 1.1 : 0.8; ctx.stroke();
+      });
+    }
+
+    function loop(ts) {
+      if (!sim.lastTime) sim.lastTime = ts;
+      const dt = ts - sim.lastTime;
+      sim.lastTime = ts;
+      if (dt > 0) {
+        state.frameTimes.push(1000 / dt);
+        if (state.frameTimes.length > 20) state.frameTimes.shift();
+        if (sim.ticks % 20 === 0 && state.frameTimes.length) {
+          const avg = state.frameTimes.reduce((a,b)=>a+b,0) / state.frameTimes.length;
+          state.stats.fps = avg;
+        }
+      }
+      tickSim();
+      const ctx = els.simCanvas.getContext('2d');
+      if (ctx) drawSim(ctx, state.canvas.width, state.canvas.height);
+      requestAnimationFrame(loop);
+    }
+
+    function withAlpha(hex, alpha) {
+      const m = String(hex || '').match(/^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
+      if (!m) return 'rgba(74,246,38,' + alpha + ')';
+      return 'rgba(' + parseInt(m[1],16) + ',' + parseInt(m[2],16) + ',' + parseInt(m[3],16) + ',' + alpha + ')';
+    }
+
+    function assemblyCenter(a) { return { x: (a.bounds.x1 + a.bounds.x2) / 2, y: (a.bounds.y1 + a.bounds.y2) / 2 }; }
+    function boundsArea(b) { return Math.max(0, (b.x2 - b.x1) * (b.y2 - b.y1)); }
+    function clampBounds(b) {
+      const x1 = clamp(Number(b.x1) || 0, 0, 95);
+      const y1 = clamp(Number(b.y1) || 0, 0, 95);
+      const x2 = clamp(Number(b.x2) || x1 + 5, x1 + 4, 100);
+      const y2 = clamp(Number(b.y2) || y1 + 5, y1 + 4, 100);
+      return { x1: round(x1,1), y1: round(y1,1), x2: round(x2,1), y2: round(y2,1) };
+    }
+
+    function inferArchetype(text) {
+      const t = String(text || '').toLowerCase();
+      if (/crowd|community|residents|townsfolk|people|pedestrian/.test(t)) return 'person';
+      if (/dog|puppy|canine|pack/.test(t)) return 'dog';
+      if (/\bbird\b|\bpigeon\b|\bcrow\b|\bgull\b/.test(t)) return 'bird';
+      if (/rocket|missile|thruster|fuselage|payload|avionic|avionics|guidance|propulsion|motor|fins?\b/.test(t)) return 'rocket';
+      if (/house|kennel|shed|door|hut/.test(t)) return 'house';
+      if (/(traffic sign)|\bsign\b|\bsignal\b|lamp post|light post/.test(t)) return 'sign';
+      if (/car|truck|bus|van|taxi|cart/.test(t)) return 'vehicle';
+      if (/ant|colony|insect/.test(t)) return 'ant';
+      if (/tree|oak|ivy|branch/.test(t)) return 'tree';
+      if (/person|human/.test(t)) return 'person';
+      if (/street|road|route|lane|lanes|curb|market|city|town|flood|puddle|stall|drain|canal|walkway/.test(t)) return 'town';
+      return 'unknown';
+    }
+
+    function inferAssemblyArchetype(name, purpose, directive) {
+      const byName = inferArchetype(name || '');
+      if (byName !== 'unknown') return byName;
+      const byPurpose = inferArchetype(purpose || '');
+      if (byPurpose !== 'unknown') return byPurpose;
+      const byNamePurpose = inferArchetype(String(name || '') + ' ' + String(purpose || ''));
+      if (byNamePurpose !== 'unknown') return byNamePurpose;
+      // Use directive only as a last semantic hint, never as the primary visual shape classifier.
+      return inferArchetype(directive || '');
+    }
+
+    function normalizePointList(points, bounds, fallbackCount, nameHint) {
+      const valid = Array.isArray(points) ? points.filter((p) => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y))).map((p) => ({
+        x: round(clamp(Number(p.x), bounds.x1, bounds.x2), 2),
+        y: round(clamp(Number(p.y), bounds.y1, bounds.y2), 2)
+      })) : [];
+      if (valid.length >= 28) return valid;
+      const fallbackPts = generateArchetypePoints(
+        bounds,
+        Math.max(28, fallbackCount || 48),
+        inferArchetype(nameHint || ''),
+        mulberry32(hashString(String(nameHint || '') + JSON.stringify(bounds)))
+      );
+      if (valid.length >= 10) {
+        const out = valid.slice();
+        const want = Math.max(28, Math.min(Math.max(valid.length, fallbackCount || 48), 120));
+        for (let i = 0; i < fallbackPts.length && out.length < want; i++) out.push(fallbackPts[i]);
+        return out;
+      }
+      return fallbackPts;
+    }
+
+    function generateArchetypePoints(bounds, count, archetype, rngFn) {
+      const rng = rngFn || Math.random;
+      const w = bounds.x2 - bounds.x1, h = bounds.y2 - bounds.y1;
+      const cx = (bounds.x1 + bounds.x2) / 2, cy = (bounds.y1 + bounds.y2) / 2;
+      const pts = [];
+
+      function add(px, py, jitter) {
+        pts.push({ x: round(clamp(px + (rng() - 0.5) * (jitter || 0), bounds.x1, bounds.x2), 2), y: round(clamp(py + (rng() - 0.5) * (jitter || 0), bounds.y1, bounds.y2), 2) });
+      }
+
+      if (archetype === 'sign') {
+        for (let i = 0; i < Math.floor(count * 0.45); i++) add(cx, bounds.y1 + h * (0.3 + (i / Math.max(1, count)) * 0.65), w * 0.08);
+        for (let i = 0; i < Math.floor(count * 0.55); i++) {
+          const px = cx + (rng() - 0.5) * w * 0.65;
+          const py = bounds.y1 + h * (0.12 + rng() * 0.28);
+          add(px, py, 0.3);
+        }
+        return pts.slice(0, count);
+      }
+
+      if (archetype === 'house') {
+        for (let i = 0; i < count; i++) {
+          const t = i / Math.max(1, count - 1);
+          if (t < 0.35) {
+            const px = bounds.x1 + w * (0.1 + t / 0.35 * 0.8);
+            const py = cy - h * 0.28 + Math.abs((px - cx) / (w * 0.42)) * h * 0.3;
+            add(px, py, 0.45);
+          } else {
+            add(bounds.x1 + w * (0.12 + rng() * 0.76), bounds.y1 + h * (0.42 + rng() * 0.46), 0.45);
+          }
+        }
+        return pts.slice(0, count);
+      }
+
+      if (archetype === 'dog') {
+        const pack = /pack|dogs|kennel/i.test(String(nameHintGlobal || ''));
+        if (pack || w > 22) {
+          const clusters = Math.max(2, Math.min(4, Math.round(w / 12)));
+          for (let c = 0; c < clusters; c++) {
+            const sub = {
+              x1: bounds.x1 + (c % 2) * w * 0.42 + (rng() - 0.5) * 1.8,
+              y1: bounds.y1 + Math.floor(c / 2) * h * 0.42 + (rng() - 0.5) * 1.8,
+              x2: bounds.x1 + (c % 2) * w * 0.42 + w * 0.38,
+              y2: bounds.y1 + Math.floor(c / 2) * h * 0.42 + h * 0.34
+            };
+            const sb = clampBounds(sub);
+            const subPts = generateArchetypePoints(sb, Math.max(12, Math.floor(count / clusters)), 'dog_single', rng);
+            pts.push.apply(pts, subPts);
+          }
+          while (pts.length < count) add(bounds.x1 + rng() * w, bounds.y1 + rng() * h, 0.3);
+          return pts.slice(0, count);
+        }
+      }
+
+      if (archetype === 'dog_single') archetype = 'dog';
+      if (archetype === 'dog') {
+        for (let i = 0; i < count; i++) {
+          const t = i / Math.max(1, count - 1);
+          if (t < 0.6) {
+            const angle = t / 0.6 * Math.PI * 2;
+            add(cx - w * 0.05 + Math.cos(angle) * w * 0.28, cy + Math.sin(angle) * h * 0.24, 0.35);
+          } else if (t < 0.76) {
+            add(bounds.x2 - w * 0.12 + (rng() - 0.5) * w * 0.12, cy - h * 0.16 + (rng() - 0.5) * h * 0.12, 0.22);
+          } else if (t < 0.92) {
+            const leg = (Math.floor((t - 0.76) * 24) % 4);
+            add(bounds.x1 + w * (0.22 + leg * 0.16), bounds.y2 - h * (0.14 + rng() * 0.12), 0.25);
+          } else {
+            add(bounds.x1 + w * (0.02 + (t - 0.92) / 0.08 * 0.2), cy - h * (0.18 + (t - 0.92) / 0.08 * 0.18), 0.25);
+          }
+        }
+        return pts.slice(0, count);
+      }
+
+      if (archetype === 'bird') {
+        for (let i = 0; i < count; i++) {
+          const t = i / Math.max(1, count - 1);
+          if (t < 0.4) add(cx - w * 0.2 + (rng() - 0.5) * w * 0.4, cy - h * 0.06 + Math.sin(t * Math.PI * 4) * h * 0.18, 0.25);
+          else if (t < 0.7) add(cx + (rng() - 0.5) * w * 0.6, cy + (rng() - 0.5) * h * 0.2, 0.25);
+          else add(cx + w * (0.28 + (t - 0.7) / 0.3 * 0.16), cy + (rng() - 0.5) * h * 0.08, 0.18);
+        }
+        return pts.slice(0, count);
+      }
+
+      if (archetype === 'rocket') {
+        for (let i = 0; i < count; i++) {
+          const t = i / Math.max(1, count - 1);
+          if (t < 0.15) add(cx + (rng() - 0.5) * w * 0.18, bounds.y1 + h * (0.03 + t * 0.55), 0.18);
+          else if (t < 0.75) add(cx + (rng() - 0.5) * w * (0.18 + (0.75 - t) * 0.2), bounds.y1 + h * (0.08 + t * 0.78), 0.2);
+          else if (t < 0.9) add(cx + (rng() - 0.5) * w * 0.6, bounds.y2 - h * 0.18, 0.2);
+          else add(cx + (rng() - 0.5) * w * 0.16, bounds.y2 - h * (0.03 + rng() * 0.08), 0.2);
+        }
+        return pts.slice(0, count);
+      }
+
+      if (archetype === 'tree') {
+        for (let i = 0; i < Math.floor(count * 0.35); i++) add(cx + (rng() - 0.5) * w * 0.12, bounds.y1 + h * (0.4 + rng() * 0.55), 0.2);
+        for (let i = pts.length; i < count; i++) {
+          const ang = rng() * Math.PI * 2;
+          const rad = Math.sqrt(rng()) * 0.45;
+          add(cx + Math.cos(ang) * w * rad, cy - h * 0.1 + Math.sin(ang) * h * rad, 0.35);
+        }
+        return pts.slice(0, count);
+      }
+
+      if (archetype === 'vehicle') {
+        for (let i = 0; i < count; i++) {
+          if (i < count * 0.75) add(bounds.x1 + w * (0.1 + rng() * 0.8), bounds.y1 + h * (0.35 + rng() * 0.35), 0.25);
+          else add(bounds.x1 + w * (0.2 + (i % 2) * 0.45), bounds.y2 - h * 0.1, 0.18);
+        }
+        return pts.slice(0, count);
+      }
+
+      if (archetype === 'person') {
+        for (let i = 0; i < count; i++) {
+          const c = i % 3;
+          const bx = bounds.x1 + (0.2 + c * 0.28 + (rng() - 0.5) * 0.05) * w;
+          const by = bounds.y1 + (0.2 + (rng() * 0.65)) * h;
+          add(bx, by, 0.22);
+        }
+        return pts.slice(0, count);
+      }
+
+      if (archetype === 'town') {
+        for (let i = 0; i < count; i++) {
+          const band = i % 4;
+          add(bounds.x1 + rng() * w, bounds.y1 + h * (0.2 + band * 0.18) + (rng() - 0.5) * 0.3, 0.2);
+        }
+        return pts.slice(0, count);
+      }
+
+      for (let i = 0; i < count; i++) {
+        const angle = (i / Math.max(1, count)) * Math.PI * 2;
+        const j = 0.55 + rng() * 0.45;
+        add(cx + Math.cos(angle) * (w / 2) * j, cy + Math.sin(angle) * (h / 2) * j, 0.3);
+      }
+      return pts.slice(0, count);
+    }
+
+    let nameHintGlobal = '';
+
+    function normalizeAssemblies(list, directive) {
+      const seedBase = hashString(String(directive || state.stats.scene || '') + '|' + Date.now());
+      list.forEach((a, idx) => {
+        if (!a.id) a.id = 'assembly_' + nowId();
+        if (!a.name) a.name = 'Assembly ' + (idx + 1);
+        if (!a.color || !/^#?[\da-f]{6}$/i.test(a.color)) a.color = defaultColorForArchetype(inferArchetype(a.name + ' ' + (a.purpose || '')));
+        if (a.color[0] !== '#') a.color = '#' + a.color;
+        a.bounds = clampBounds(a.bounds || randomBounds(seedBase + idx));
+        a.rigidity = clamp(Number(a.rigidity || 0.75), 0.4, 1);
+        a.archetype = inferAssemblyArchetype(a.name || '', a.purpose || '', directive || '');
+        if (!a.purpose) a.purpose = defaultPurpose(a);
+        if (!a.diagnostic) a.diagnostic = defaultDiagnostic(a, directive);
+        a.diagnostic = normalizeDiagnosticVoice(a.diagnostic, a, directive);
+        nameHintGlobal = a.name || '';
+        a.llmPoints = Array.isArray(a.points) ? a.points.map((p) => ({ x: Number(p.x), y: Number(p.y) })) : null;
+        a.points = normalizePointList(a.points, a.bounds, Math.max(30, Math.min(120, (a.points && a.points.length) || 64)), a.name + ' ' + a.archetype);
+        a.pointBudgetHint = typeof a.pointBudgetHint === 'number' ? a.pointBudgetHint : emergentPointBudget(a);
+        a.emergent = !!a.emergent;
+      });
+    }
+
+    function randomBounds(seed) {
+      const rng = mulberry32(seed >>> 0);
+      const w = 12 + rng() * 18, h = 10 + rng() * 16;
+      const x1 = 5 + rng() * (90 - w), y1 = 5 + rng() * (90 - h);
+      return { x1, y1, x2: x1 + w, y2: y1 + h };
+    }
+
+    function defaultColorForArchetype(a) {
+      return ({ dog: '#ffd24d', bird: '#7ef0e7', rocket: '#ff7a59', tree: '#8de06f', house: '#d8c3a5', sign: '#ff6868', ant: '#d65d0e', vehicle: '#9fd9ff', person: '#c7b8ff', town: '#9fd9ff' }[a]) || '#72dec2';
+    }
+    function defaultPurpose(a) {
+      const arch = a.archetype || inferArchetype(a.name || '');
+      const n = String(a.name || '').toLowerCase();
+      if (arch === 'dog') return /pack/.test(n) ? 'pack route and threat response coordination' : 'canine motion and scent tracking';
+      if (arch === 'house') return 'shelter edge and boundary enclosure';
+      if (arch === 'sign') return 'traffic direction and warning signal';
+      if (arch === 'vehicle') return 'mobile cargo and route disruption';
+      if (arch === 'person') return 'observation, movement, and social reaction';
+      if (arch === 'town') return 'street lane, curb, and route gradient';
+      if (arch === 'bird') return 'aerial navigation and perch scanning';
+      return 'scene subsystem for local behaviors';
+    }
+    function defaultDiagnostic(a, directive) {
+      const arch = a.archetype || inferArchetype(a.name || '');
+      if (arch === 'dog') return 'Warm grit reaches my paws first; smell turns me before the picture catches up.';
+      if (arch === 'house') return 'Door seam knocks, roof taps, and the dry pocket inside shrinks when the street pushes.';
+      if (arch === 'sign') return 'Wind pulls the tall edge, the pole rings, and passing bodies choose a side.';
+      if (arch === 'town') return 'Water, feet, and wheels keep choosing low lines; corners take the push and pass it on.';
+      if (arch === 'bird') return 'Air lifts one side, drops the other, and the next perch feels different.';
+      if (arch === 'vehicle') return 'Weight shifts through wheels and frame; the path changes before the stop does.';
+      if (arch === 'rocket') return 'Heat, shake, and pull stop agreeing; the line ahead jitters and slips.';
+      return 'Pressure moves across edges here; one side holds, another side gives, and the next shove decides the shape.';
+    }
+
+    function textFeelsSelfKnowing(text) {
+      const t = canonicalizeText(text);
+      if (!t) return false;
+      if (/\b(i am|we are|my role|our role|my purpose|our purpose|i know|we know|i understand|we understand|i exist|we exist)\b/.test(t)) return true;
+      if (/\bsubsystem|protocol|operational|architecture|architectural|diagnostic|mechanical schematic\b/.test(t)) return true;
+      if (/\becological power dynamics\b|\binfrastructure impact\b|\blocal grammar\b/.test(t)) return true;
+      if (/\bmaintain local structure\b|\bbroadcast direction\b|\bchannel flow\b|\bvisibility is my leverage\b/.test(t)) return true;
+      return false;
+    }
+
+    function mentionsOwnLabel(text, assembly) {
+      if (!assembly) return false;
+      const t = canonicalizeText(text);
+      if (!t) return false;
+      const toks = canonicalizeText(String(assembly.name || '')).split(' ').filter((x) => x.length >= 3);
+      if (!toks.length) return false;
+      return toks.some((tok) => t.includes(tok));
+    }
+
+    function normalizeDiagnosticVoice(rawText, assembly, directive) {
+      const fallback = defaultDiagnostic(assembly || {}, directive);
+      const arch = assembly ? (assembly.archetype || inferArchetype(String(assembly.name || '') + ' ' + String(assembly.purpose || ''))) : 'unknown';
+      let text = String(rawText || '').trim();
+      if (!text) return fallback;
+      if (/^therefore\b/i.test(text)) text = text.replace(/^therefore\b[:, ]*/i, '');
+      if (textFeelsSelfKnowing(text)) return fallback;
+      if (mentionsOwnLabel(text, assembly) && /\b(i|my|we|our)\b/i.test(text)) return fallback;
+      if (/main structure|boundary|subsystem/i.test(text)) return fallback;
+      if (!/\b(i|my|we|our)\b/i.test(text) && arch !== 'town' && arch !== 'sign') return fallback;
+      return text;
+    }
+
+    function emergentPointBudget(a) {
+      const area = boundsArea(a.bounds || { x1: 0, y1: 0, x2: 10, y2: 10 });
+      let cap = Math.round(area * 0.24);
+      const arch = String(a.archetype || '').toLowerCase();
+      if (arch === 'sign') cap = Math.round(area * 0.16);
+      if (arch === 'house') cap = Math.round(area * 0.22);
+      if (arch === 'dog') cap = Math.round(area * 0.28);
+      if (arch === 'town') cap = Math.round(area * 0.18);
+      if (/pack|flock|crowd/i.test(String(a.name || ''))) cap = Math.max(cap, 54);
+      return clamp(Math.round(cap || 32), 18, 96);
+    }
+
+    function distributeAgentsToAssemblies(assemblies, additive) {
+      if (!Array.isArray(assemblies) || !assemblies.length) return;
+      if (!additive) return fullRedistribute(assemblies);
+      return additiveDistribute(assemblies);
+    }
+
+    function fullRedistribute(assemblies) {
+      const weights = assemblies.map((a) => clamp(Math.min((a.points || []).length || 40, 140), 20, 140));
+      const totalWeight = weights.reduce((a,b)=>a+b,0) || assemblies.length;
+      let cursor = 0;
+      const totalAgents = sim.agents.length;
+      assemblies.forEach((a, idx) => {
+        const targetCount = idx === assemblies.length - 1 ? (totalAgents - cursor) : Math.max(0, Math.floor(totalAgents * (weights[idx] / totalWeight)));
+        const pts = a.points || [];
+        for (let i = 0; i < targetCount && cursor < sim.agents.length; i++) {
+          const ag = sim.agents[cursor++];
+          const pt = pts[i % pts.length];
+          assignAgentToPoint(ag, a, pt, true);
+        }
+      });
+      while (cursor < sim.agents.length) { resetAgent(sim.agents[cursor++]); }
+    }
+
+    function additiveDistribute(newAssemblies) {
+      const excluded = new Set(newAssemblies.map((a) => a.id));
+      const plans = newAssemblies.map((a) => {
+        const pts = a.points || [];
+        const pointLimit = a.emergent ? Math.min(pts.length, emergentPointBudget(a)) : Math.min(pts.length, 44);
+        const minVisible = a.emergent ? Math.min(pointLimit, Math.max(14, Math.floor(pointLimit * 0.6))) : Math.min(pointLimit, 18);
+        return { a, pts, pointLimit, minVisible };
+      });
+      const needed = plans.reduce((n,p)=>n+p.pointLimit,0);
+      const minNeed = plans.reduce((n,p)=>n+p.minVisible,0);
+      const unassigned = sim.agents.filter((ag) => !ag.targetPos);
+      const borrowed = unassigned.length >= needed ? [] : collectBorrowedAgents(Math.max(needed - unassigned.length, minNeed - unassigned.length), excluded);
+      const pool = unassigned.concat(borrowed);
+      if (pool.length < minNeed) pool.push.apply(pool, spawnAgents(minNeed - pool.length));
+      let cursor = 0;
+      plans.forEach((p) => {
+        for (let i = 0; i < p.pointLimit && cursor < pool.length; i++) {
+          assignAgentToPoint(pool[cursor++], p.a, p.pts[i], true);
+        }
+      });
+    }
+
+    function collectBorrowedAgents(want, excluded) {
+      const groups = new Map();
+      sim.agents.forEach((ag) => {
+        if (!ag.targetPos || !ag.assemblyId || excluded.has(ag.assemblyId)) return;
+        if (!groups.has(ag.assemblyId)) groups.set(ag.assemblyId, []);
+        groups.get(ag.assemblyId).push(ag);
+      });
+      const donors = Array.from(groups.values()).sort((a,b)=>b.length-a.length);
+      const out = [];
+      const picked = new Set();
+      function take(reserveRatio, minReserve) {
+        donors.forEach((bucket) => {
+          if (out.length >= want) return;
+          let remain = Math.max(0, bucket.length - Math.max(minReserve, Math.floor(bucket.length * reserveRatio)));
+          if (!remain) return;
+          const order = bucket.slice().sort((x,y) => (x.locked === y.locked ? 0 : (x.locked ? 1 : -1)));
+          for (let i = 0; i < order.length && out.length < want && remain > 0; i++) {
+            const ag = order[i];
+            if (picked.has(ag.id)) continue;
+            picked.add(ag.id); out.push(ag); remain -= 1;
+          }
+        });
+      }
+      take(0.7, 16); if (out.length < want) take(0.45, 10); if (out.length < want) take(0.2, 6);
+      return out.slice(0, want);
+    }
+
+    function assignAgentToPoint(agent, assembly, pt, snap) {
+      if (!agent || !assembly || !pt) return;
+      const tx = (pt.x / 100) * sim.w, ty = (pt.y / 100) * sim.h;
+      agent.targetPos = { x: tx, y: ty };
+      agent.assemblyId = assembly.id;
+      agent.color = assembly.color;
+      agent.locked = false;
+      if (snap || agent.newborn || assembly.emergent) {
+        agent.pos = { x: tx, y: ty };
+        agent.vel = { x: 0, y: 0 };
+      }
+      agent.newborn = false;
+    }
+
+    function resetAgent(agent) {
+      agent.targetPos = null;
+      agent.assemblyId = null;
+      agent.color = COLORS.field;
+      agent.locked = false;
+    }
+
+    function retargetAssemblyAgents(a) {
+      if (!a || !Array.isArray(a.points) || !a.points.length) return;
+      let assigned = sim.agents.filter((ag) => ag.assemblyId === a.id);
+      if (!assigned.length || (a.emergent && assigned.length < 8)) {
+        additiveDistribute([a]);
+        assigned = sim.agents.filter((ag) => ag.assemblyId === a.id);
+      }
+      const maxAssigned = a.emergent ? Math.min((a.points || []).length, emergentPointBudget(a)) : assigned.length;
+      assigned.forEach((ag, idx) => {
+        if (idx >= maxAssigned) return resetAgent(ag);
+        assignAgentToPoint(ag, a, a.points[idx % a.points.length], false);
+      });
+    }
+
+    function countAssignedForAssembly(id) {
+      let n = 0; for (let i = 0; i < sim.agents.length; i++) if (sim.agents[i].assemblyId === id) n++; return n;
+    }
+
+    function boundsOverlapArea(a, b, pad) {
+      const p = Number(pad) || 0;
+      const w = Math.max(0, Math.min(a.x2 + p, b.x2 + p) - Math.max(a.x1 - p, b.x1 - p));
+      const h = Math.max(0, Math.min(a.y2 + p, b.y2 + p) - Math.max(a.y1 - p, b.y1 - p));
+      return w * h;
+    }
+
+    function collisionPlaceBounds(cx, cy, w, h, idx, anchor) {
+      const existing = state.assemblies.slice();
+      const anchorC = anchor ? assemblyCenter(anchor) : { x: cx, y: cy };
+      let best = null;
+      function score(b) {
+        let overlap = 0;
+        existing.forEach((a) => { overlap += boundsOverlapArea(b, a.bounds, 1.5); });
+        const mx = (b.x1 + b.x2) / 2, my = (b.y1 + b.y2) / 2;
+        const s = overlap * 12 + Math.hypot(mx - cx, my - cy) * 0.9 + Math.hypot(mx - anchorC.x, my - anchorC.y) * 0.25;
+        if (!best || s < best.score) best = { score: s, overlap, b };
+      }
+      function test(px, py) {
+        const x1 = clamp(px - w/2, 1, 99 - w), y1 = clamp(py - h/2, 1, 99 - h);
+        score(clampBounds({ x1, y1, x2: x1 + w, y2: y1 + h }));
+      }
+      test(cx, cy);
+      for (let ring = 0; ring < 6; ring++) {
+        const radius = 8 + idx * 3 + ring * 4;
+        const steps = 8 + ring * 6;
+        for (let i = 0; i < steps; i++) {
+          const ang = (Math.PI * 2 * i / steps) + idx * 0.37;
+          test(cx + Math.cos(ang) * radius, cy + Math.sin(ang) * radius);
+        }
+        if (best && best.overlap < 0.01) break;
+      }
+      return best ? best.b : clampBounds({ x1: cx - w/2, y1: cy - h/2, x2: cx + w/2, y2: cy + h/2 });
+    }
+
+    function createEmergentAssemblyFromRef(ref, anchor, impact, idx) {
+      const arch = (ref && ref.archetype && ref.archetype !== 'unknown') ? ref.archetype : inferArchetype((ref && ref.name) + ' ' + (ref && ref.purpose));
+      const base = anchor ? anchor.bounds : { x1: 40, y1: 35, x2: 60, y2: 65 };
+      const cx = impact && Number.isFinite(Number(impact.x)) ? Number(impact.x) : ((base.x1 + base.x2) / 2);
+      const cy = impact && Number.isFinite(Number(impact.y)) ? Number(impact.y) : ((base.y1 + base.y2) / 2);
+      const sizeMap = { sign: [8,16], house: [15,12], tree: [10,18], rocket:[12,22], dog:[18,12], town:[16,14], vehicle:[16,10], person:[14,12] };
+      let dims = sizeMap[arch] || [14,14];
+      if (/pack|flock|crowd/i.test(String(ref && ref.name || ''))) dims = [Math.max(dims[0], 24), Math.max(dims[1], 16)];
+      const placed = collisionPlaceBounds(cx, cy, dims[0], dims[1], idx || 0, anchor);
+      const a = {
+        id: slugify(ref && ref.name || 'emergent') + '_' + Math.floor(Math.random()*9999).toString().padStart(4,'0'),
+        name: String((ref && ref.name) || 'Emergent Entity'),
+        color: defaultColorForArchetype(arch),
+        bounds: placed,
+        rigidity: 0.72,
+        purpose: String((ref && ref.purpose) || defaultPurpose({ archetype: arch, name: ref && ref.name })),
+        diagnostic: '',
+        archetype: arch,
+        emergent: true,
+        points: null,
+        pointBudgetHint: null
+      };
+      normalizeAssemblies([a], latestDirectiveText());
+      return a;
+    }
+
+    function latestDirectiveText() {
+      const d = state.worldTextEvents.find((e) => e && e.type === 'DIRECTIVE');
+      return (d && d.content) || state.stats.scene || '';
+    }
+
+    function pushDirectiveEvent(text) {
+      state.worldTextEvents = [{ id: nowId(), type: 'DIRECTIVE', content: text }].concat(state.worldTextEvents);
+      trimWorldEvents();
+      state.uiCache.eventSig = '';
+    }
+    function pushStructOpEvent(label, detail) {
+      state.worldTextEvents = [{ id: nowId(), type: 'STRUCT_OP', label, detail }].concat(state.worldTextEvents);
+      trimWorldEvents();
+      state.uiCache.eventSig = '';
+    }
+    function setStructStatus(msg) { state.structure.status = String(msg || ''); }
+
+    function rippleEventById(id) { return state.worldTextEvents.find((e) => e && String(e.id) === String(id)) || null; }
+    function pendingEventById(id) { const e = rippleEventById(id); return e && e.type === 'RIPPLE_PENDING' ? e : null; }
+
+    function replaceEvent(id, next) {
+      let replaced = false;
+      state.worldTextEvents = state.worldTextEvents.map((e) => {
+        if (String(e && e.id) !== String(id)) return e;
+        replaced = true; return next;
+      });
+      if (!replaced && next) state.worldTextEvents.unshift(next);
+      trimWorldEvents();
+      state.uiCache.eventSig = '';
+    }
+
+    function refreshPendingQueueState(activeId) {
+      const qOrder = new Map();
+      state.rippleQueue.forEach((job, idx) => qOrder.set(String(job.pendingId), idx + 1));
+      state.worldTextEvents.forEach((e) => {
+        if (!e || e.type !== 'RIPPLE_PENDING') return;
+        const id = String(e.id);
+        if (activeId && id === String(activeId)) { e.status = 'processing'; e.queuePos = 0; }
+        else if (qOrder.has(id)) { e.status = 'queued'; e.queuePos = qOrder.get(id); }
+        else if (e.status !== 'error') { e.queuePos = 0; }
+        e.rev = (e.rev || 0) + 1;
+      });
+      state.uiCache.eventSig = '';
+    }
+
+    function applyVectorStructuralMutation(vector, target, x, y) {
+      if (!target) return;
+      const c = assemblyCenter(target);
+      const dx = (Number(x) - c.x) * 0.05 || 0;
+      const dy = (Number(y) - c.y) * 0.05 || 0;
+      const b = Object.assign({}, target.bounds);
+      if (vector === 'GOAL') {
+        b.x1 -= Math.max(0, dx); b.x2 += Math.max(0, dx) + 0.8; b.y1 -= Math.max(0, dy); b.y2 += Math.max(0, dy) + 0.6;
+        target.rigidity = clamp((target.rigidity || 0.75) - 0.02, 0.4, 1);
+      } else if (vector === 'OBSTACLE') {
+        b.x1 += 0.6; b.x2 -= 0.6; b.y1 += 0.4; b.y2 -= 0.4;
+        target.rigidity = clamp((target.rigidity || 0.75) + 0.03, 0.4, 1);
+      } else {
+        b.x1 += dx; b.x2 += dx; b.y1 += dy; b.y2 += dy;
+      }
+      target.bounds = clampBounds({ x1: Math.min(b.x1, b.x2 - 4), y1: Math.min(b.y1, b.y2 - 4), x2: Math.max(b.x2, b.x1 + 4), y2: Math.max(b.y2, b.y1 + 4) });
+      target.vectorHits = (target.vectorHits || 0) + 1;
+      target.lastVector = vector;
+      if (!Array.isArray(target.vectorHistory)) target.vectorHistory = [];
+      target.vectorHistory.push(vector);
+      if (target.vectorHistory.length > 8) target.vectorHistory = target.vectorHistory.slice(-8);
+      target.pressure = clamp01(Number(target.pressure || 0) * 0.6 + (vector === 'OBSTACLE' ? 0.42 : vector === 'SHIFT' ? 0.28 : 0.22));
+      target.damage = clamp01(Number(target.damage || 0) * 0.7 + (vector === 'OBSTACLE' ? 0.22 : 0.08));
+      if (!target.llmPoints || target.llmPoints.length < 18) {
+        target.points = generateArchetypePoints(target.bounds, Math.max(32, Math.min(120, (target.points || []).length || 56)), target.archetype, mulberry32(hashString(target.id + '|' + target.vectorHits + '|' + vector)));
+      } else {
+        const sx = (target.bounds.x2 - target.bounds.x1) / Math.max(1, (Math.max.apply(null, target.llmPoints.map(p=>p.x)) - Math.min.apply(null, target.llmPoints.map(p=>p.x))));
+        const sy = (target.bounds.y2 - target.bounds.y1) / Math.max(1, (Math.max.apply(null, target.llmPoints.map(p=>p.y)) - Math.min.apply(null, target.llmPoints.map(p=>p.y))));
+        const minx = Math.min.apply(null, target.llmPoints.map(p=>p.x)), miny = Math.min.apply(null, target.llmPoints.map(p=>p.y));
+        target.points = target.llmPoints.map((p) => ({ x: round(clamp(target.bounds.x1 + (p.x - minx) * sx, target.bounds.x1, target.bounds.x2), 2), y: round(clamp(target.bounds.y1 + (p.y - miny) * sy, target.bounds.y1, target.bounds.y2), 2) }));
+      }
+      retargetAssemblyAgents(target);
+    }
+
+    function vectorColor(type) { return type === 'GOAL' ? COLORS.goal : type === 'OBSTACLE' ? COLORS.obstacle : COLORS.shift; }
+    function vectorTone(type) { return type === 'GOAL' ? 'goal' : type === 'OBSTACLE' ? 'obstacle' : 'shift'; }
+
+    async function triggerVectorRipple(vector, targetAssembly, x, y, opts) {
+      if (state.directiveBusy) return;
+      applyVectorStructuralMutation(vector, targetAssembly, x, y);
+
+      const pending = {
+        id: nowId(),
+        type: 'RIPPLE_PENDING',
+        tick: sim.ticks,
+        vector,
+        target: targetAssembly ? targetAssembly.name : 'GLOBAL_GRID',
+        targetAssemblyId: targetAssembly ? targetAssembly.id : null,
+        impact: { x: Number(x), y: Number(y) },
+        parentEventId: opts && opts.parentEventId ? opts.parentEventId : null,
+        status: 'queued',
+        queuePos: 0,
+        queuedAt: performance.now(),
+        rev: 0
+      };
+      state.worldTextEvents = [pending].concat(state.worldTextEvents);
+      trimWorldEvents();
+      state.rippleQueue.push({
+        pendingId: pending.id,
+        tick: pending.tick,
+        vector,
+        targetAssemblyId: pending.targetAssemblyId,
+        target: pending.target,
+        impact: pending.impact,
+        parentEventId: pending.parentEventId
+      });
+      refreshPendingQueueState();
+      queueRender();
+      processRippleQueue();
+    }
+
+    async function processRippleQueue() {
+      if (state.rippleBusy || !state.rippleQueue.length) return;
+      state.rippleBusy = true;
+      queueRender();
+      while (state.rippleQueue.length) {
+        const job = state.rippleQueue.shift();
+        refreshPendingQueueState(job.pendingId);
+        queueRender();
+        try {
+          const ev = await runRippleJob(job);
+          replaceEvent(job.pendingId, ev || pendingEventById(job.pendingId));
+        } catch (err) {
+          const p = pendingEventById(job.pendingId);
+          if (p) { p.status = 'error'; p.error = err && err.message ? err.message : String(err); p.rev = (p.rev || 0) + 1; }
+          setAiStatus('RIPPLE_FAIL :: ' + (err && err.message ? err.message : String(err)), 'err');
+          state.uiCache.eventSig = '';
+        }
+        refreshPendingQueueState();
+        queueRender();
+      }
+      state.rippleBusy = false;
+      queueRender();
+    }
+
+    async function runRippleJob(job) {
+      const target = job.targetAssemblyId ? state.assemblies.find((a) => a.id === job.targetAssemblyId) : null;
+      const prompt = 'Vector: ' + job.vector + '. Target: ' + (job.target || 'GLOBAL_GRID') + '. Location: X:' + round(job.impact.x,1) + ', Y:' + round(job.impact.y,1) + '.';
+      const sys = buildRippleSystemPrompt(job, target);
+      const out = await callLLMJson(prompt, sys, { mode: 'ripple', vector: job.vector, targetName: job.target, impact: job.impact, selectedAssembly: target });
+      const normalized = normalizeRipplePayload(out, job, target);
+      if (!normalized) return null;
+      materializeRippleEntities(normalized);
+      applyRippleStateFeedback(normalized, target);
+      audio.play('fracture');
+      return normalized;
+    }
+
+    function buildWorldingSystemPrompt(directive, isAdditive) {
+      const preset = contextPreset();
+      const hint = (state.ai.draft.world_hint || '').trim();
+      const existing = state.assemblies.map((a) => a.name).slice(0, contextPreset().maxAssemblies).join(', ');
+      const sel = selectedAssembly();
+      const selectionContext = sel ? sceneCodeSnapshotText({
+        mode: 'worlding_selected',
+        maxAssemblies: Math.max(8, Math.min(preset.maxAssemblies, 14)),
+        selectedNearbyLimit: preset.selectedNearbyLimit
+      }) : '';
+      const sceneCode = sceneCodeSnapshotText({
+        mode: isAdditive ? 'worlding_additive' : 'worlding_base',
+        maxAssemblies: preset.maxAssemblies,
+        recentRippleLimit: preset.recentRippleLimit,
+        nearbyLimit: preset.nearbyLimit,
+        selectedNearbyLimit: preset.selectedNearbyLimit
+      });
+      let extra = '';
+      extra += '\nSegmentation constraints:';
+      extra += '\n- Keep assemblies separable in bounds and purpose (avoid duplicate abstract names).';
+      extra += '\n- Prefer concrete scene objects and actors over metaphors.';
+      extra += '\n- points must visibly form the object silhouette, not a random cloud.';
+      extra += '\n- Iconic dot-art rule: dog looks like dog, house looks like house, sign looks like sign, vehicle looks like vehicle at a glance.';
+      extra += '\n- Use landmark silhouettes (dog=head/torso/legs/tail, house=roof/walls/door, sign=post+face, vehicle=body+wheels, bird=wings+body).';
+      extra += '\n- Diagnostics are low-level local sensations; entities do not know their class, purpose, or design.';
+      if (isAdditive) {
+        extra += '\n- Additive mode: DO NOT rewrite existing assemblies; return only new assemblies.';
+        extra += '\n- New assemblies should complement nearby existing structures and avoid heavy overlap.';
+      }
+      return WORLDING_PROMPT
+        + '\n\nScene directive: ' + directive
+        + '\nMode: ' + (isAdditive ? 'additive' : 'base')
+        + (existing ? ('\nExisting assemblies: ' + existing) : '')
+        + (sel ? ('\nSelected assembly focus: ' + sel.name + ' // ' + (sel.purpose || '')) : '')
+        + (hint ? ('\nAdditional visual/scene grounding hint: ' + hint) : '')
+        + extra
+        + '\n\nSCENE_CODE_CONTEXT_WINDOW (JSON):\n' + sceneCode
+        + (selectionContext ? ('\n\nSELECTED_NEIGHBORHOOD_CONTEXT (JSON):\n' + selectionContext) : '');
+    }
+
+    function buildRippleSystemPrompt(job, target) {
+      const preset = contextPreset();
+      const hint = (state.ai.draft.ripple_hint || '').trim();
+      const scene = latestDirectiveText();
+      const targetDiag = target ? ('\nTarget purpose: ' + (target.purpose || '') + '\nTarget diagnostic: ' + (target.diagnostic || '')) : '';
+      const targetState = target ? assemblyStateMachine(target, job.impact, job.vector) : null;
+      const targetRelations = target ? targetNeighborRelations(target, job.impact, Math.max(4, preset.nearbyLimit)) : [];
+      const localGraph = buildSceneGraphSnapshot({
+        selectedId: target ? target.id : state.selectedAssemblyId,
+        targetId: target ? target.id : null,
+        impact: job.impact,
+        maxNodes: Math.max(10, preset.maxAssemblies),
+        maxEdges: Math.max(10, preset.nearbyLimit * 2)
+      });
+      const vectorIndex = buildVectorIndexSnapshot({
+        maxAssemblies: Math.min(10, preset.maxAssemblies),
+        recentPaths: Math.max(6, preset.recentRippleLimit + 2)
+      });
+      const perspective = target ? perspectiveProfileForAssembly(target) : null;
+      const recentR4 = recentR4Lines(Math.max(4, preset.recentRippleLimit)).slice(0, 6);
+      const impactCtx = sceneCodeSnapshotText({
+        mode: 'ripple',
+        vector: job.vector,
+        target: job.target || 'GLOBAL_GRID',
+        targetId: target ? target.id : null,
+        impact: job.impact,
+        excludeId: target ? target.id : null,
+        maxAssemblies: Math.max(10, preset.maxAssemblies),
+        nearbyLimit: preset.nearbyLimit,
+        recentRippleLimit: preset.recentRippleLimit
+      });
+      return RIPPLE_PROMPT
+        + '\n\nScene: ' + scene
+        + '\nVector: ' + job.vector
+        + '\nTarget: ' + (job.target || 'GLOBAL_GRID')
+        + targetDiag
+        + (hint ? ('\nAdditional ripple grounding hint: ' + hint) : '')
+        + '\nRipple constraints:'
+        + '\n- Reference actual scene entities and infrastructures from context when possible.'
+        + '\n- entityReferences should be manageable additions to the Structural Index.'
+        + '\n- Keep R4 perspective grounded in the target entity/world sensorium.'
+        + '\n- R4 should be first-person or first-person plural if the target is an entity/group.'
+        + '\n- R4 must mention at least one concrete neighbor/infrastructure from TARGET_NEIGHBOR_RELATIONS when available.'
+        + '\n- Avoid reusing wording from RECENT_R4_PHRASES.'
+        + '\n- Use SCENE_GRAPH focusEdges and VECTOR_INDEX hotAssemblies to infer resonance / coupling paths.'
+        + '\n- Entities are naive local processes: they do not know what they are called or why they are shaped that way.'
+        + '\n- Avoid systems jargon and abstract summaries in R4. Prefer sensed pressure, contact, air, heat, seams, footing, noise.'
+        + (perspective ? ('\n- Target perspective mode: ' + perspective.mode + ' // senses: ' + perspective.senses.join(', ')) : '')
+        + (targetState ? ('\n- Target state phase: ' + targetState.phase + ' // pressure=' + targetState.pressure + ' // damage=' + targetState.damage) : '')
+        + '\n\nSCENE_CODE_CONTEXT_WINDOW (JSON):\n' + impactCtx
+        + '\n\nLOCAL_SCENE_GRAPH (JSON):\n' + JSON.stringify(localGraph, null, 2)
+        + '\n\nVECTOR_INDEX (JSON):\n' + JSON.stringify(vectorIndex, null, 2)
+        + (targetState ? ('\n\nTARGET_WORLD_MODEL_STATE (JSON):\n' + JSON.stringify(targetState, null, 2)) : '')
+        + (targetRelations.length ? ('\n\nTARGET_NEIGHBOR_RELATIONS (JSON):\n' + JSON.stringify(targetRelations, null, 2)) : '')
+        + (recentR4.length ? ('\n\nRECENT_R4_PHRASES (avoid repetition):\n' + JSON.stringify(recentR4, null, 2)) : '');
+    }
+
+    function isValidWorldingPayload(obj) {
+      if (!obj || typeof obj !== 'object' || !Array.isArray(obj.assemblies) || !obj.assemblies.length) return false;
+      return obj.assemblies.every((a) => a && typeof a === 'object' && a.name && a.bounds && Number.isFinite(Number(a.bounds.x1)) && Number.isFinite(Number(a.bounds.y1)) && Number.isFinite(Number(a.bounds.x2)) && Number.isFinite(Number(a.bounds.y2)));
+    }
+
+    function isValidRipplePayload(obj) {
+      if (!obj || typeof obj !== 'object') return false;
+      const c = obj.recursiveChain;
+      return !!(c && typeof c === 'object' && c.stone != null && c.r1_physical != null && c.r2_infrastructure != null && c.r3_power != null && c.r4_psychological != null && c.fracturePoint != null);
+    }
+
+    function isValidPayloadForMode(obj, mode) {
+      if (mode === 'worlding') return isValidWorldingPayload(obj);
+      if (mode === 'ripple') return isValidRipplePayload(obj);
+      return !!obj;
+    }
+
+    function schemaRepairSuffix(meta) {
+      if (!meta || !meta.mode) return 'Return ONLY valid JSON matching the required schema exactly.';
+      if (meta.mode === 'worlding') {
+        return 'SCHEMA_REPAIR: Return ONLY JSON with key \"assemblies\" as a non-empty array. Each assembly must include name, color, bounds{x1,y1,x2,y2}, rigidity, purpose, diagnostic, points[]. No prose outside JSON.';
+      }
+      if (meta.mode === 'ripple') {
+        return 'SCHEMA_REPAIR: Return ONLY JSON with keys \"recursiveChain\" and optional \"entityReferences\". recursiveChain must include stone, r1_physical, r2_infrastructure, r3_power, r4_psychological, fracturePoint. No prose outside JSON.';
+      }
+      return 'Return ONLY valid JSON matching the required schema exactly.';
+    }
+
+    async function callLLMJson(prompt, system, meta) {
+      try {
+        if (!window.RIPPLES_LLM || typeof window.RIPPLES_LLM.chatJSON !== 'function') throw new Error('Missing llm-compat.js');
+        const cfg = readAiDraftFromInputs();
+        const baseReq = {
+          provider: cfg.provider,
+          timeout_ms: Number(cfg.timeout_ms) || 30000,
+          openai_api_key: cfg.openai_api_key,
+          openai_model: cfg.openai_model,
+          openai_base_url: cfg.openai_base_url,
+          gemini_api_key: cfg.gemini_api_key,
+          gemini_model: cfg.gemini_model,
+          gemini_base_url: cfg.gemini_base_url,
+          local_backend: cfg.local_backend,
+          local_model: cfg.local_model,
+          local_base_url: cfg.local_base_url,
+          local_api_key: cfg.local_api_key
+        };
+        let resp = await window.RIPPLES_LLM.chatJSON(Object.assign({ prompt, system }, baseReq));
+        if (!isValidPayloadForMode(resp && resp.json, meta && meta.mode)) {
+          setAiStatus('LLM_SCHEMA_REPAIR :: retrying malformed ' + String(meta && meta.mode || 'json') + ' output', 'busy');
+          resp = await window.RIPPLES_LLM.chatJSON(Object.assign({
+            prompt: String(prompt) + '\\n\\n' + schemaRepairSuffix(meta),
+            system: String(system) + '\\n\\n' + schemaRepairSuffix(meta)
+          }, baseReq));
+          if (!isValidPayloadForMode(resp && resp.json, meta && meta.mode)) {
+            throw new Error('Schema validation failed after repair retry for mode=' + String(meta && meta.mode || 'json'));
+          }
+        }
+        const provider = (resp && resp.provider ? String(resp.provider) : 'llm').toUpperCase();
+        const model = (resp && resp.response && resp.response.model) ? String(resp.response.model) : '';
+        setAiRoute(provider + '_LINK');
+        setAiStatus('LLM_PROVIDER :: ' + provider + (model ? (' :: ' + model) : ''), 'ok');
+        return resp.json;
+      } catch (err) {
+        console.warn('LLM call failed, using mock:', err);
+        setAiRoute('MOCK_LINK');
+        setAiStatus('LLM_FALLBACK :: mock (' + (err && err.message ? err.message : String(err)) + ')', 'err');
+        return mockLLM(meta || {}, prompt, system);
+      }
+    }
+
+    function mockLLM(meta, prompt) {
+      if (meta.mode === 'worlding') return mockWorlding(meta.directive || prompt || 'Untitled Field', !!meta.isAdditive);
+      if (meta.mode === 'ripple') return mockRipple(meta.vector || 'SHIFT', meta.targetName || 'GLOBAL_GRID', meta.impact || {x:50,y:50}, meta.selectedAssembly);
+      return {};
+    }
+
+    function mockWorlding(directive, isAdditive) {
+      const seed = hashString(String(directive) + '|' + (isAdditive ? 'A' : 'B') + '|' + Date.now());
+      const rng = mulberry32(seed >>> 0);
+      const words = String(directive || '').replace(/[^a-z0-9 ]/gi, ' ').split(/\s+/).filter(Boolean);
+      const nounBase = (words.join(' ') || 'field').toLowerCase();
+      const sceneDog = /dog|canine|pack/i.test(nounBase);
+      const sceneFloodedMarket = /flood.*market|market.*flood|flooded market/i.test(nounBase);
+      const scenePigeonMissile = /pigeon.*missile|guided missile|missile.*pigeon/i.test(nounBase);
+      let presets;
+      if (sceneDog) {
+        presets = ['Dog Pack', 'Curb', 'Traffic Sign', 'Dog House', 'Disrupted Traffic', 'Townsfolk'];
+      } else if (sceneFloodedMarket) {
+        presets = ['Market Stalls', 'Flood Channel', 'Walkway', 'Vendor Crowd', 'Cart Vehicle', 'Signal Pole'];
+      } else if (scenePigeonMissile) {
+        presets = ['Pigeon Fuselage', 'Guidance Compartment', 'Rocket Motor', 'Control Fins', 'Targeting Eye', 'Payload Housing'];
+      } else {
+        presets = ['Main Structure', 'Route Lanes', 'Boundary', 'Signal', 'Crowd', 'Vehicle'];
+      }
+      const count = isAdditive ? 1 + Math.floor(rng()*2) : (sceneDog ? 5 + Math.floor(rng()*2) : 4 + Math.floor(rng()*3));
+      const assemblies = [];
+      let anchor = selectedAssembly();
+      for (let i = 0; i < count; i++) {
+        const name = isAdditive && anchor ? (presets[(i + 2) % presets.length]) : presets[i % presets.length];
+        const arch = inferAssemblyArchetype(name, '', nounBase);
+        const w = clamp((arch === 'sign' ? 9 : arch === 'dog' ? 18 : arch === 'town' ? 22 : arch === 'house' ? 16 : 14) + rng()*4, 8, 32);
+        const h = clamp((arch === 'sign' ? 18 : arch === 'rocket' ? 24 : arch === 'dog' ? 12 : arch === 'town' ? 14 : 12) + rng()*4, 8, 28);
+        let x1, y1;
+        if (isAdditive && anchor) {
+          const ac = assemblyCenter(anchor);
+          const b = collisionPlaceBounds(ac.x + (rng()-0.5)*18, ac.y + (rng()-0.5)*14, w, h, i, anchor);
+          x1 = b.x1; y1 = b.y1;
+        } else {
+          const b = collisionPlaceBounds(18 + rng()*64, 18 + rng()*60, w, h, i, anchor);
+          x1 = b.x1; y1 = b.y1;
+        }
+        const bounds = clampBounds({ x1, y1, x2: x1 + w, y2: y1 + h });
+        nameHintGlobal = name;
+        const points = generateArchetypePoints(bounds, clamp(Math.round(36 + rng()*52), 28, 96), arch, rng);
+        assemblies.push({
+          id: slugify(name) + '_' + Math.floor(rng()*9999).toString().padStart(4,'0'),
+          name,
+          color: defaultColorForArchetype(arch),
+          bounds,
+          rigidity: round(0.6 + rng()*0.3, 2),
+          purpose: defaultPurpose({ name, archetype: arch }),
+          diagnostic: defaultDiagnostic({ name, archetype: arch }, directive),
+          points
+        });
+      }
+      return { assemblies, assemblyStatus: 'mock worlding complete' };
+    }
+
+    function mockRipple(vector, targetName, impact, selected) {
+      const name = targetName || 'GLOBAL_GRID';
+      const v = String(vector || 'SHIFT');
+      const sceneDog = /dog|canine|pack/i.test(latestDirectiveText() + ' ' + name);
+      const refs = [];
+      if (sceneDog) {
+        refs.push({ name: 'Curb', archetype: 'town', purpose: 'boundary for dogs and pedestrians' });
+        refs.push({ name: 'Traffic Sign', archetype: 'sign', purpose: 'direction signal and obstacle marker' });
+        if (!/house|kennel/i.test(name)) refs.push({ name: 'Dog House', archetype: 'house', purpose: 'shelter for dogs' });
+      } else {
+        refs.push({ name: 'Route Lane', archetype: 'town', purpose: 'movement corridor' });
+        refs.push({ name: 'Signal Post', archetype: 'sign', purpose: 'warning and routing' });
+      }
+      return {
+        recursiveChain: {
+          stone: 'The World Jockey struck ' + (selected ? selected.name : 'the vector tool') + ' with ' + v + ' force near [' + round(impact.x,1) + ', ' + round(impact.y,1) + '].',
+          r1_physical: 'Therefore the ' + name.toLowerCase() + ' body shifts through its local load-bearing surfaces at once; stance, pressure, and turn radius reconfigure.',
+          r2_infrastructure: 'Therefore the disturbance spills into route edges and nearby fixtures, changing how movement threads through the scene.',
+          r3_power: 'Therefore any stable node that can absorb the perturbation gains leverage while weak seams become dependency points.',
+          r4_psychological: sceneDog
+            ? 'Therefore smell sharpens, paws read heat in the concrete, and the pack chooses a lane before the eyes finish naming it.'
+            : 'Therefore the nearest body reads pressure through surface and edge; one side pulls, the next step changes, and the route slips sideways.',
+          fracturePoint: 'Impact shell at X:' + round(impact.x,1) + ', Y:' + round(impact.y,1) + ' // recursive stack confuses adaptation with damage.'
+        },
+        entityReferences: refs
+      };
+    }
+
+    function normalizeRipplePayload(out, job, target) {
+      if (!out || typeof out !== 'object') out = {};
+      const c = out.recursiveChain || {};
+      const entityRefs = normalizeEntityRefs(out.entityReferences || out.entities || [], target);
+      const r4 = normalizeR4Psychological(c.r4_psychological, job, target, entityRefs);
+      const graphTrace = buildRippleGraphTrace(job, target, entityRefs);
+      const event = {
+        id: job.pendingId,
+        type: 'RIPPLE',
+        tick: job.tick,
+        vector: job.vector,
+        target: job.target || 'GLOBAL_GRID',
+        targetAssemblyId: target ? target.id : null,
+        impact: { x: Number(job.impact.x), y: Number(job.impact.y) },
+        chain: {
+          stone: String(c.stone || ('The World Jockey applied ' + job.vector + ' force to ' + (job.target || 'the field') + '.')),
+          r1_physical: appendGraphProofSuffix(String(c.r1_physical || 'Immediate physical mutation occurs at the impact shell.'), graphTrace, 0),
+          r2_infrastructure: appendGraphProofSuffix(String(c.r2_infrastructure || 'Therefore nearby structure absorbs and redirects the load.'), graphTrace, 1),
+          r3_power: appendGraphProofSuffix(String(c.r3_power || 'Therefore local power dynamics redistribute around stable seams.'), graphTrace, 2),
+          r4_psychological: String(r4 || 'Therefore the nearest unit experiences the change from inside its own sensing mode.'),
+          fracturePoint: String(c.fracturePoint || ('Impact site at [' + round(job.impact.x,1) + ',' + round(job.impact.y,1) + ']'))
+        },
+        entityRefs: entityRefs,
+        graphTrace: graphTrace,
+        parentEventId: job.parentEventId || null,
+        completedAt: performance.now(),
+        rev: 0
+      };
+      return event;
+    }
+
+    function normalizeEntityRefs(refs, target) {
+      const out = [];
+      if (!Array.isArray(refs)) refs = [];
+      refs.forEach((r) => {
+        const name = String((r && r.name) || '').trim();
+        if (!name) return;
+        const existing = findAssemblyByName(name);
+        out.push({
+          id: existing ? existing.id : null,
+          name,
+          archetype: (r && r.archetype) || inferArchetype(name + ' ' + (r && r.purpose || '')),
+          purpose: String((r && r.purpose) || defaultPurpose({ name, archetype: inferArchetype(name) })),
+          color: existing ? existing.color : defaultColorForArchetype((r && r.archetype) || inferArchetype(name)),
+          linked: !!existing
+        });
+      });
+      if (!out.length && target) {
+        out.push({ id: target.id, name: target.name, archetype: target.archetype, purpose: target.purpose, color: target.color, linked: true });
+      }
+      return out.slice(0, 6);
+    }
+
+    function findAssemblyByName(name) {
+      const n = String(name || '').trim().toLowerCase();
+      return state.assemblies.find((a) => String(a.name || '').trim().toLowerCase() === n) || null;
+    }
+
+    function materializeRippleEntities(event) {
+      if (!event || !Array.isArray(event.entityRefs) || !event.entityRefs.length) return [];
+      const created = [];
+      const anchor = event.targetAssemblyId ? state.assemblies.find((a) => a.id === event.targetAssemblyId) : null;
+      event.entityRefs.forEach((ref, idx) => {
+        let existing = ref.id ? state.assemblies.find((a) => a.id === ref.id) : findAssemblyByName(ref.name);
+        if (existing) { ref.id = existing.id; ref.linked = true; ref.color = existing.color; return; }
+        const a = createEmergentAssemblyFromRef(ref, anchor, event.impact, idx);
+        state.assemblies.push(a);
+        created.push(a);
+        ref.id = a.id; ref.linked = true; ref.color = a.color;
+      });
+      if (created.length) {
+        additiveDistribute(created);
+        if (!state.selectedAssemblyId) state.selectedAssemblyId = created[0].id;
+        setStructStatus('materialized ' + created.length + ' emergent entities from ripple');
+      }
+      return created;
+    }
+
+    function continueRippleFromEventId(id) {
+      const ev = rippleEventById(id);
+      if (!ev || ev.type !== 'RIPPLE' || state.directiveBusy) return;
+      const target = pickContinuationTarget(ev);
+      const next = ev.vector === 'GOAL' ? 'SHIFT' : ev.vector === 'SHIFT' ? 'OBSTACLE' : 'GOAL';
+      const jitter = ((hashString(String(ev.id)) % 11) - 5) * 0.8;
+      const x = clamp(Number(ev.impact && ev.impact.x || 50) + jitter, 0, 100);
+      const y = clamp(Number(ev.impact && ev.impact.y || 50) - jitter * 0.6, 0, 100);
+      spawnForceField(next, x, y);
+      triggerVectorRipple(next, target, x.toFixed(1), y.toFixed(1), { source: 'continue', parentEventId: ev.id });
+    }
+
+    function pickContinuationTarget(ev) {
+      if (ev.targetAssemblyId) {
+        const hit = state.assemblies.find((a) => a.id === ev.targetAssemblyId);
+        if (hit) return hit;
+      }
+      for (let i = 0; i < (ev.entityRefs || []).length; i++) {
+        const r = ev.entityRefs[i];
+        if (r && r.id) {
+          const a = state.assemblies.find((x) => x.id === r.id);
+          if (a) return a;
+        }
+      }
+      return null;
+    }
+
+    function spawnForceField(type, x, y) {
+      sim.forceFields.push({ pos: { x: Number(x), y: Number(y) }, type, radius: 0, expansionRate: 2, power: 1.5, life: 1.0 });
+    }
+
+    async function handleDirectiveSubmit(e) {
+      e.preventDefault();
+      const trimmed = state.directiveText.trim();
+      if (!trimmed || state.directiveBusy || state.rippleBusy) return;
+      state.directiveBusy = true;
+      pushDirectiveEvent(trimmed);
+      queueRender();
+      audio.init(); audio.play('chat');
+
+      const isAdditive = /^add\b/i.test(trimmed) || !!selectedAssembly();
+      const contextPrefix = isAdditive
+        ? ('ADDITIVE_SCULPT:: Existing assemblies: ' + state.assemblies.map((a) => a.name).join(', ') + '. Generate ONLY the new requested assembly matching the style. Directive: ')
+        : 'ASSEMBLE_NEW_FIELD:: ';
+
+      const system = buildWorldingSystemPrompt(trimmed, isAdditive);
+      const result = await callLLMJson(contextPrefix + trimmed, system, { mode: 'worlding', directive: trimmed, isAdditive });
+      if (result && Array.isArray(result.assemblies) && result.assemblies.length) {
+        const incoming = result.assemblies.map((a) => Object.assign({}, a));
+        normalizeAssemblies(incoming, trimmed);
+        if (isAdditive) {
+          incoming.forEach((a) => { a.emergent = true; });
+          state.assemblies = state.assemblies.concat(incoming);
+          additiveDistribute(incoming);
+        } else {
+          state.assemblies = incoming;
+          fullRedistribute(state.assemblies);
+          state.stats.scene = trimmed.toUpperCase();
+          state.structure.mergeArmedId = null;
+        }
+        state.selectedAssemblyId = incoming[0].id;
+        setStructStatus('assembled ' + incoming.length + ' segment' + (incoming.length === 1 ? '' : 's') + ' from directive');
+        audio.play('snap');
+        state.uiCache.assemblySig = '';
+      }
+      state.directiveText = '';
+      state.directiveBusy = false;
+      queueRender();
+    }
+
+    function handleCanvasClick(e) {
+      const rect = els.simCanvas.getBoundingClientRect();
+      const mx = ((e.clientX - rect.left) / rect.width) * 100;
+      const my = ((e.clientY - rect.top) / rect.height) * 100;
+      audio.init();
+      if (state.activeTool === 'SELECT') {
+        const hit = findAssemblyAt(mx, my);
+        if (hit) {
+          audio.play('chat');
+          state.selectedAssemblyId = hit.id;
+          if (countAssignedForAssembly(hit.id) === 0) additiveDistribute([hit]);
+          setStructStatus('selected ' + hit.name + ' // use structure ops or vector tools');
+        } else {
+          state.selectedAssemblyId = null;
+        }
+        queueRender();
+        return;
+      }
+      if (state.directiveBusy) {
+        setAiStatus('DIRECTIVE_BUSY :: vector strikes are paused until scene assembly completes.', 'busy');
+        queueRender();
+        return;
+      }
+      audio.play(vectorTone(state.activeTool));
+      spawnForceField(state.activeTool, mx, my);
+      const hit = findAssemblyAt(mx, my);
+      triggerVectorRipple(state.activeTool, hit, mx.toFixed(1), my.toFixed(1));
+      state.activeTool = 'SELECT';
+      queueRender();
+    }
+
+    function findAssemblyAt(mx, my) {
+      for (let i = state.assemblies.length - 1; i >= 0; i--) {
+        const a = state.assemblies[i];
+        if (mx >= a.bounds.x1 && mx <= a.bounds.x2 && my >= a.bounds.y1 && my <= a.bounds.y2) return a;
+      }
+      return null;
+    }
+
+    function releaseAssemblyAgents(id, keep) {
+      const assigned = sim.agents.filter((a) => a.assemblyId === id);
+      assigned.slice(Math.max(0, keep || 0)).forEach(resetAgent);
+      return assigned.length;
+    }
+
+    function rebuildAssemblyPointsForBounds(a, seedTag) {
+      if (!a) return;
+      const count = Math.max(18, Math.min(140, Number(a.pointBudgetHint || (a.points && a.points.length) || (a.llmPoints && a.llmPoints.length) || 56)));
+      if (Array.isArray(a.llmPoints) && a.llmPoints.length >= 18) {
+        let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
+        a.llmPoints.forEach((p) => {
+          const x = Number(p.x), y = Number(p.y);
+          if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+          if (x < minx) minx = x; if (x > maxx) maxx = x;
+          if (y < miny) miny = y; if (y > maxy) maxy = y;
+        });
+        if (Number.isFinite(minx) && Number.isFinite(miny) && Number.isFinite(maxx) && Number.isFinite(maxy)) {
+          const spanX = Math.max(0.001, maxx - minx);
+          const spanY = Math.max(0.001, maxy - miny);
+          const jitterSeed = mulberry32(hashString(String(a.id) + '|' + String(seedTag || 'bounds') + '|' + String(a.vectorHits || 0)));
+          a.points = a.llmPoints.slice(0, count).map((p) => {
+            const nx = (Number(p.x) - minx) / spanX;
+            const ny = (Number(p.y) - miny) / spanY;
+            const jx = (jitterSeed() - 0.5) * 0.35;
+            const jy = (jitterSeed() - 0.5) * 0.35;
+            return {
+              x: round(clamp(a.bounds.x1 + clamp01(nx + jx / Math.max(1, a.bounds.x2 - a.bounds.x1)) * (a.bounds.x2 - a.bounds.x1), a.bounds.x1, a.bounds.x2), 2),
+              y: round(clamp(a.bounds.y1 + clamp01(ny + jy / Math.max(1, a.bounds.y2 - a.bounds.y1)) * (a.bounds.y2 - a.bounds.y1), a.bounds.y1, a.bounds.y2), 2)
+            };
+          });
+          return;
+        }
+      }
+      a.points = generateArchetypePoints(a.bounds, count, a.archetype, mulberry32(hashString(String(a.id) + '|' + String(seedTag || 'arch'))));
+    }
+
+    function structRerollSelected() {
+      const a = selectedAssembly(); if (!a || state.directiveBusy) return;
+      a.pointBudgetHint = Math.max(18, Math.min(140, Math.round((a.points && a.points.length) || (a.llmPoints && a.llmPoints.length) || emergentPointBudget(a) || 56)));
+      rebuildAssemblyPointsForBounds(a, 'reroll|' + nowId());
+      retargetAssemblyAgents(a);
+      pushStructOpEvent('REROLL', a.name + ' :: silhouette variation');
+      setStructStatus('rerolled shape for ' + a.name + ' // identity kept, points regenerated');
+      state.uiCache.assemblySig = '';
+      queueRender();
+    }
+
+    function structRearrangeSelected() {
+      const a = selectedAssembly(); if (!a || state.directiveBusy) return;
+      const c = assemblyCenter(a);
+      const w = Math.max(6, a.bounds.x2 - a.bounds.x1);
+      const h = Math.max(6, a.bounds.y2 - a.bounds.y1);
+      const moved = collisionPlaceBounds(c.x + 6 + (Math.random() - 0.5) * 14, c.y + (Math.random() - 0.5) * 12, w, h, state.assemblies.indexOf(a), a);
+      a.bounds = moved;
+      rebuildAssemblyPointsForBounds(a, 'rearrange|' + nowId());
+      retargetAssemblyAgents(a);
+      pushStructOpEvent('REARRANGE', a.name + ' :: moved to cleaner lane');
+      setStructStatus('rearranged ' + a.name + ' // moved + retargeted particles');
+      state.uiCache.assemblySig = '';
+      queueRender();
+    }
+
+    function clearRippleQueue() {
+      const queuedIds = new Set(state.rippleQueue.map((j) => String(j.pendingId)));
+      state.rippleQueue = [];
+      let touched = 0;
+      state.worldTextEvents = state.worldTextEvents.filter((e) => {
+        if (!e || e.type !== 'RIPPLE_PENDING') return true;
+        if (e.status === 'processing') return true;
+        if (queuedIds.has(String(e.id)) || e.status === 'queued') { touched++; return false; }
+        return true;
+      });
+      if (!touched) {
+        state.worldTextEvents.forEach((e) => {
+          if (e && e.type === 'RIPPLE_PENDING' && e.status === 'queued') { e.status = 'cleared'; touched++; }
+        });
+      }
+      setStructStatus('cleared queued ripples :: ' + touched + ' pending card' + (touched === 1 ? '' : 's') + ' removed');
+      state.uiCache.eventSig = '';
+      queueRender();
+    }
+
+    function clearRippleEvents() {
+      state.rippleQueue = [];
+      const before = state.worldTextEvents.length;
+      state.worldTextEvents = state.worldTextEvents.filter((e) => {
+        if (!e) return false;
+        if (e.type === 'DIRECTIVE' || e.type === 'STRUCT_OP') return true;
+        if (e.type === 'RIPPLE_PENDING' && e.status === 'processing') return true;
+        return false;
+      });
+      const removed = Math.max(0, before - state.worldTextEvents.length);
+      state.uiCache.eventSig = '';
+      setStructStatus('cleared ripple log :: removed ' + removed + ' ripple event' + (removed === 1 ? '' : 's'));
+      queueRender();
+    }
+
+    function clearAssemblyStateMemory(a) {
+      if (!a) return;
+      delete a.pressure;
+      delete a.damage;
+      delete a.statePhase;
+      delete a.rippleCount;
+      delete a.lastRippleTick;
+      a.lastVector = null;
+      a.vectorHistory = [];
+      a.vectorHits = 0;
+    }
+
+    function clearContextMemory() {
+      const before = state.worldTextEvents.length;
+      state.worldTextEvents = [];
+      state.rippleQueue = [];
+      state.rippleBusy = false;
+      state.directiveBusy = false;
+      sim.forceFields = [];
+      state.assemblies.forEach(clearAssemblyStateMemory);
+      state.uiCache.eventSig = '';
+      state.uiCache.sceneCodeSig = '';
+      setStructStatus('cleared scene context memory :: ' + before + ' events removed, structure kept');
+      queueRender();
+    }
+
+    function clearEmergentAssemblies() {
+      const emergent = state.assemblies.filter((a) => a && a.emergent);
+      if (!emergent.length) {
+        setStructStatus('no emergent assemblies to clear');
+        queueRender();
+        return;
+      }
+      const ids = new Set(emergent.map((a) => a.id));
+      sim.agents.forEach((ag) => { if (ids.has(ag.assemblyId)) resetAgent(ag); });
+      state.assemblies = state.assemblies.filter((a) => !ids.has(a.id));
+      if (state.selectedAssemblyId && ids.has(state.selectedAssemblyId)) state.selectedAssemblyId = null;
+      if (state.structure.mergeArmedId && ids.has(state.structure.mergeArmedId)) state.structure.mergeArmedId = null;
+      state.uiCache.assemblySig = '';
+      pushStructOpEvent('CLEAR_EMERGENT', emergent.length + ' removed');
+      setStructStatus('cleared emergent assemblies :: ' + emergent.length + ' removed, particles released');
+      queueRender();
+    }
+
+    function cleanSlateScene() {
+      state.rippleQueue = [];
+      state.rippleBusy = false;
+      state.directiveBusy = false;
+      state.worldTextEvents = [];
+      state.assemblies = [];
+      state.selectedAssemblyId = null;
+      state.structure.mergeArmedId = null;
+      state.stats.scene = 'IDLE';
+      sim.forceFields = [];
+      sim.agents.forEach(resetAgent);
+      state.uiCache.eventSig = '';
+      state.uiCache.assemblySig = '';
+      state.uiCache.sceneCodeSig = '';
+      setStructStatus('clean slate :: structures, ripples, and queue cleared');
+      queueRender();
+    }
+
+    function structCascadeSelected() {
+      const a = selectedAssembly(); if (!a || state.directiveBusy) return;
+      const next = a.lastVector === 'GOAL' ? 'SHIFT' : a.lastVector === 'SHIFT' ? 'OBSTACLE' : 'GOAL';
+      const c = assemblyCenter(a);
+      spawnForceField(next, c.x, c.y);
+      triggerVectorRipple(next, a, c.x.toFixed(1), c.y.toFixed(1), { source: 'struct-cascade' });
+      pushStructOpEvent('CASCADE', a.name + ' :: ' + next);
+      setStructStatus('cascaded ' + a.name + ' with ' + next);
+      a.lastVector = next;
+    }
+
+    function structDuplicateSelected() {
+      const src = selectedAssembly(); if (!src || state.directiveBusy) return;
+      const c = assemblyCenter(src);
+      const dup = {
+        id: slugify(src.name) + '_copy_' + Math.floor(Math.random()*9999).toString().padStart(4,'0'),
+        name: src.name + ' Copy',
+        color: src.color,
+        bounds: collisionPlaceBounds(c.x + 10, c.y + 4, src.bounds.x2 - src.bounds.x1, src.bounds.y2 - src.bounds.y1, state.assemblies.length % 7, src),
+        rigidity: src.rigidity,
+        purpose: src.purpose,
+        diagnostic: src.diagnostic,
+        archetype: src.archetype,
+        emergent: true,
+        llmPoints: src.llmPoints ? src.llmPoints.map((p) => ({x:p.x,y:p.y})) : null,
+        points: src.points ? src.points.map((p) => ({x:p.x,y:p.y})) : null
+      };
+      normalizeAssemblies([dup], latestDirectiveText());
+      state.assemblies.push(dup);
+      additiveDistribute([dup]);
+      state.selectedAssemblyId = dup.id;
+      state.uiCache.assemblySig = '';
+      pushStructOpEvent('DUPLICATE', src.name + ' -> ' + dup.name);
+      setStructStatus('duplicated ' + src.name);
+      queueRender();
+    }
+
+    function structBurnSelected() {
+      const a = selectedAssembly(); if (!a || state.directiveBusy) return;
+      const c = assemblyCenter(a);
+      const w = (a.bounds.x2 - a.bounds.x1) * 0.82;
+      const h = (a.bounds.y2 - a.bounds.y1) * 0.82;
+      a.bounds = clampBounds({ x1: c.x - w/2, y1: c.y - h/2, x2: c.x + w/2, y2: c.y + h/2 });
+      a.color = blendHex(a.color, '#ff5a3d');
+      a.rigidity = clamp((a.rigidity || 0.7) + 0.06, 0.4, 1);
+      a.emergent = true;
+      a.pointBudgetHint = Math.max(12, Math.floor(emergentPointBudget(a) * 0.72));
+      a.points = generateArchetypePoints(a.bounds, Math.max(18, Math.min(72, a.pointBudgetHint)), a.archetype, mulberry32(hashString(a.id + '|burn|' + (a.vectorHits || 0))));
+      releaseAssemblyAgents(a.id, Math.max(10, Math.floor(a.pointBudgetHint * 0.8)));
+      retargetAssemblyAgents(a);
+      pushStructOpEvent('BURN', a.name + ' :: reduced shell + released voxels');
+      setStructStatus('burned ' + a.name + ' // released surplus particles');
+      state.uiCache.assemblySig = '';
+      queueRender();
+    }
+
+    function structDeleteSelected() {
+      const a = selectedAssembly(); if (!a || state.directiveBusy) return;
+      releaseAssemblyAgents(a.id, 0);
+      state.assemblies = state.assemblies.filter((x) => x.id !== a.id);
+      if (state.structure.mergeArmedId === a.id) state.structure.mergeArmedId = null;
+      state.selectedAssemblyId = null;
+      pushStructOpEvent('DELETE', a.name);
+      setStructStatus('deleted ' + a.name);
+      state.uiCache.assemblySig = '';
+      queueRender();
+    }
+
+    function blendHex(c1, c2) {
+      const a = String(c1 || '').match(/^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
+      const b = String(c2 || '').match(/^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
+      if (!a || !b) return c1 || c2 || '#72dec2';
+      const mix = (i) => Math.round((parseInt(a[i],16) + parseInt(b[i],16)) / 2).toString(16).padStart(2,'0');
+      return '#' + mix(1) + mix(2) + mix(3);
+    }
+
+    function unionBounds(a, b) { return clampBounds({ x1: Math.min(a.x1,b.x1), y1: Math.min(a.y1,b.y1), x2: Math.max(a.x2,b.x2), y2: Math.max(a.y2,b.y2) }); }
+
+    function structMergeSelected() {
+      const sel = selectedAssembly(); if (!sel || state.directiveBusy) return;
+      if (!state.structure.mergeArmedId) {
+        state.structure.mergeArmedId = sel.id;
+        setStructStatus('merge armed on ' + sel.name + ' // select target and press merge');
+        queueRender();
+        return;
+      }
+      if (state.structure.mergeArmedId === sel.id) {
+        state.structure.mergeArmedId = null;
+        setStructStatus('merge canceled');
+        queueRender();
+        return;
+      }
+      const src = state.assemblies.find((a) => a.id === state.structure.mergeArmedId);
+      const tgt = sel;
+      if (!src || !tgt || src.id === tgt.id) {
+        state.structure.mergeArmedId = null;
+        setStructStatus('merge failed // missing source or target');
+        queueRender();
+        return;
+      }
+      tgt.bounds = unionBounds(tgt.bounds, src.bounds);
+      tgt.color = blendHex(tgt.color, src.color);
+      tgt.rigidity = clamp(((tgt.rigidity || 0.7) + (src.rigidity || 0.7)) / 2, 0.4, 1);
+      tgt.purpose = (tgt.purpose || '') + ' + merged ' + src.name;
+      tgt.emergent = true;
+      const mergedPoints = (tgt.points || []).concat(src.points || []);
+      tgt.points = normalizePointList(mergedPoints.slice(0, 140), tgt.bounds, Math.min(140, mergedPoints.length || 64), tgt.name + ' ' + tgt.archetype);
+      tgt.llmPoints = null;
+      sim.agents.forEach((ag) => { if (ag.assemblyId === src.id) { ag.assemblyId = tgt.id; ag.color = tgt.color; ag.locked = false; } });
+      state.assemblies = state.assemblies.filter((a) => a.id !== src.id);
+      retargetAssemblyAgents(tgt);
+      state.structure.mergeArmedId = null;
+      state.selectedAssemblyId = tgt.id;
+      pushStructOpEvent('MERGE', src.name + ' -> ' + tgt.name);
+      setStructStatus('merged ' + src.name + ' into ' + tgt.name);
+      state.uiCache.assemblySig = '';
+      queueRender();
+    }
+
+    function structRebalance() {
+      if (state.directiveBusy || !state.assemblies.length) return;
+      const emergent = state.assemblies.filter((a) => a.emergent);
+      if (emergent.length) additiveDistribute(emergent);
+      else fullRedistribute(state.assemblies);
+      pushStructOpEvent('REBALANCE', (emergent.length || state.assemblies.length) + ' assemblies');
+      setStructStatus('rebalanced visible particles across ' + (emergent.length ? 'emergent' : 'all') + ' assemblies');
+      state.uiCache.assemblySig = '';
+      queueRender();
+    }
+
+    async function handleRippleAction(e) {
+      const btn = e.target.closest('[data-ripple-action]');
+      if (!btn) return;
+      const action = btn.dataset.rippleAction;
+      const rippleId = btn.dataset.rippleId;
+      const ev = rippleId ? rippleEventById(rippleId) : null;
+      if (action === 'continue' && rippleId) { continueRippleFromEventId(rippleId); return; }
+      if (action === 'materialize' && ev) {
+        const created = materializeRippleEntities(ev);
+        if (created.length) {
+          state.selectedAssemblyId = created[0].id;
+          pushStructOpEvent('MATERIALIZE', created.length + ' refs from ripple ' + ev.tick);
+        }
+        state.uiCache.assemblySig = '';
+        state.uiCache.eventSig = '';
+        queueRender();
+        return;
+      }
+      if (action === 'focus-ref') {
+        const id = btn.dataset.assemblyId;
+        if (!id) return;
+        const hit = state.assemblies.find((a) => a.id === id);
+        if (hit) {
+          state.selectedAssemblyId = hit.id;
+          if (countAssignedForAssembly(hit.id) === 0) additiveDistribute([hit]);
+          state.activeTool = 'SELECT';
+          setStructStatus('focused ripple reference ' + hit.name);
+          queueRender();
+        }
+        return;
+      }
+      if (action === 'spawn-ref' && ev) {
+        const name = btn.dataset.refName;
+        if (!name) return;
+        const before = state.assemblies.length;
+        materializeRippleEntities(ev);
+        const ref = (ev.entityRefs || []).find((r) => r.name === name && r.id);
+        if (ref) {
+          state.selectedAssemblyId = ref.id;
+          state.activeTool = 'SELECT';
+        }
+        if (state.assemblies.length > before) pushStructOpEvent('MATERIALIZE', name);
+        state.uiCache.assemblySig = '';
+        state.uiCache.eventSig = '';
+        queueRender();
+      }
+    }
+
+    function readAiDraftFromInputs() {
+      return {
+        provider: els.aiProvider.value || 'auto',
+        timeout_ms: Number(els.aiTimeout.value) || 30000,
+        openai_api_key: els.aiOpenAIKey.value.trim(),
+        openai_model: els.aiOpenAIModel.value.trim() || 'gpt-4o-mini',
+        openai_base_url: els.aiOpenAIBase.value.trim() || 'https://api.openai.com/v1',
+        gemini_api_key: els.aiGeminiKey.value.trim(),
+        gemini_model: els.aiGeminiModel.value.trim() || 'gemini-2.5-flash',
+        gemini_base_url: els.aiGeminiBase.value.trim() || 'https://generativelanguage.googleapis.com/v1beta',
+        local_backend: els.aiLocalBackend.value || 'ollama',
+        local_model: els.aiLocalModel.value.trim() || 'llama3',
+        local_base_url: els.aiLocalBase.value.trim() || 'http://localhost:11434',
+        local_api_key: els.aiLocalKey.value.trim(),
+        world_hint: els.worldHint.value,
+        ripple_hint: els.rippleHint.value
+      };
+    }
+
+    function applyAiDraftToInputs(draft) {
+      const d = Object.assign({}, state.ai.draft, draft || {});
+      state.ai.draft = d;
+      els.aiProvider.value = d.provider || 'auto';
+      els.aiTimeout.value = String(Number(d.timeout_ms) || 30000);
+      els.aiOpenAIKey.value = d.openai_api_key || '';
+      els.aiOpenAIModel.value = d.openai_model || 'gpt-4o-mini';
+      els.aiOpenAIBase.value = d.openai_base_url || 'https://api.openai.com/v1';
+      els.aiGeminiKey.value = d.gemini_api_key || '';
+      els.aiGeminiModel.value = d.gemini_model || 'gemini-2.5-flash';
+      els.aiGeminiBase.value = d.gemini_base_url || 'https://generativelanguage.googleapis.com/v1beta';
+      els.aiLocalBackend.value = d.local_backend || 'ollama';
+      els.aiLocalModel.value = d.local_model || 'llama3';
+      els.aiLocalBase.value = d.local_base_url || 'http://localhost:11434';
+      els.aiLocalKey.value = d.local_api_key || '';
+      els.worldHint.value = d.world_hint || '';
+      els.rippleHint.value = d.ripple_hint || '';
+    }
+
+    async function loadAiConfig() {
+      try {
+        if (!window.RIPPLES_LLM) throw new Error('llm-compat.js not loaded');
+        const cfg = await window.RIPPLES_LLM.loadConfig();
+        applyAiDraftToInputs(Object.assign({}, cfg));
+        setAiStatus('LLM :: config loaded. Verify OpenAI / Gemini / Local with test buttons.', 'ok');
+      } catch (err) {
+        applyAiDraftToInputs(state.ai.draft);
+        setAiStatus('LLM :: adapter missing or config load failed. Using local mock unless llm-compat appears.', 'err');
+      }
+    }
+
+    async function saveAiOverrides() {
+      const d = readAiDraftFromInputs();
+      state.ai.draft = d;
+      if (window.RIPPLES_LLM && window.RIPPLES_LLM.setConfigOverride) {
+        window.RIPPLES_LLM.setConfigOverride({
+          provider: d.provider,
+          timeout_ms: d.timeout_ms,
+          openai_api_key: d.openai_api_key,
+          openai_model: d.openai_model,
+          openai_base_url: d.openai_base_url,
+          gemini_api_key: d.gemini_api_key,
+          gemini_model: d.gemini_model,
+          gemini_base_url: d.gemini_base_url,
+          local_backend: d.local_backend,
+          local_model: d.local_model,
+          local_base_url: d.local_base_url,
+          local_api_key: d.local_api_key
+        });
+      }
+      setAiStatus('LLM :: overrides saved (shared on this origin).', 'ok');
+    }
+
+    async function clearAiOverrides() {
+      if (window.RIPPLES_LLM && window.RIPPLES_LLM.clearConfigOverride) window.RIPPLES_LLM.clearConfigOverride();
+      await loadAiConfig();
+      setAiStatus('LLM :: overrides cleared.', 'ok');
+    }
+
+    async function testOpenAI() {
+      const d = readAiDraftFromInputs();
+      if (!window.RIPPLES_LLM || !window.RIPPLES_LLM.testOpenAIKey) throw new Error('llm-compat.js missing');
+      setAiStatus('TEST :: OpenAI key + /models ...', 'busy');
+      const res = await window.RIPPLES_LLM.testOpenAIKey({ openai_api_key: d.openai_api_key, openai_base_url: d.openai_base_url, timeout_ms: d.timeout_ms });
+      setAiStatus('OPENAI_OK :: ' + res.count + ' models @ ' + res.base, 'ok');
+    }
+    async function testGemini() {
+      const d = readAiDraftFromInputs();
+      if (!window.RIPPLES_LLM || !window.RIPPLES_LLM.testGeminiKey) throw new Error('llm-compat.js missing');
+      setAiStatus('TEST :: Gemini key + /models ...', 'busy');
+      const res = await window.RIPPLES_LLM.testGeminiKey({ gemini_api_key: d.gemini_api_key, gemini_base_url: d.gemini_base_url, timeout_ms: d.timeout_ms });
+      setAiStatus('GEMINI_OK :: ' + res.count + ' models @ ' + res.base, 'ok');
+    }
+    async function testLocal() {
+      const d = readAiDraftFromInputs();
+      if (!window.RIPPLES_LLM || !window.RIPPLES_LLM.testLocalEndpoint) throw new Error('llm-compat.js missing');
+      setAiStatus('TEST :: Local endpoint ...', 'busy');
+      const res = await window.RIPPLES_LLM.testLocalEndpoint({ local_backend: d.local_backend, local_base_url: d.local_base_url, local_api_key: d.local_api_key, timeout_ms: d.timeout_ms });
+      setAiStatus('LOCAL_OK :: ' + String(res.backend || 'local').toUpperCase() + ' @ ' + res.base + ' [' + res.count + ' models]', 'ok');
+    }
+    async function probePrompt() {
+      const d = readAiDraftFromInputs();
+      const directive = state.directiveText.trim() || latestDirectiveText() || 'dog town';
+      setAiStatus('PROBE :: ' + (d.provider || 'auto').toUpperCase() + ' // "' + directive + '"', 'busy');
+      const system = buildWorldingSystemPrompt(directive, false);
+      const out = await callLLMJson('ASSEMBLE_NEW_FIELD:: ' + directive, system, { mode: 'worlding', directive, isAdditive: false });
+      const assemblies = Array.isArray(out && out.assemblies) ? out.assemblies : [];
+      const names = assemblies.slice(0, 6).map((a) => a.name || '?').join(', ');
+      setAiStatus('PROBE_OK :: ' + assemblies.length + ' assemblies // ' + names, 'ok');
+    }
+
+    function setAiPanelOpen(open) {
+      state.ai.panelOpen = !!open;
+      if (state.ai.panelOpen) {
+        state.uiCache.sceneCodeSig = '';
+        renderSceneCodePreview(true);
+      }
+      renderAiModalState();
+      queueRender();
+    }
+
+    function bindEvents() {
+      window.addEventListener('resize', () => { ensureCanvasSize(); queueRender(); });
+      els.flushBtn.addEventListener('click', () => {
+        initSim();
+        state.structure.mergeArmedId = null;
+        setStructStatus('matrix flushed // particles reset');
+        if (state.assemblies.length) fullRedistribute(state.assemblies);
+        queueRender();
+      });
+      els.aiLinkBtn.addEventListener('click', () => setAiPanelOpen(true));
+      els.aiCloseBtn.addEventListener('click', () => setAiPanelOpen(false));
+      els.aiModal.addEventListener('click', (e) => { if (e.target === els.aiModal) setAiPanelOpen(false); });
+
+      els.aiSaveBtn.addEventListener('click', () => { saveAiOverrides().catch((err) => setAiStatus('SAVE_FAIL :: ' + (err && err.message ? err.message : String(err)), 'err')); });
+      els.aiClearBtn.addEventListener('click', () => { clearAiOverrides().catch((err) => setAiStatus('CLEAR_FAIL :: ' + (err && err.message ? err.message : String(err)), 'err')); });
+      els.aiTestOpenAIBtn.addEventListener('click', () => { testOpenAI().catch((err) => setAiStatus('OPENAI_FAIL :: ' + (err && err.message ? err.message : String(err)), 'err')); });
+      els.aiTestGeminiBtn.addEventListener('click', () => { testGemini().catch((err) => setAiStatus('GEMINI_FAIL :: ' + (err && err.message ? err.message : String(err)), 'err')); });
+      els.aiTestLocalBtn.addEventListener('click', () => { testLocal().catch((err) => setAiStatus('LOCAL_FAIL :: ' + (err && err.message ? err.message : String(err)), 'err')); });
+      els.aiProbeBtn.addEventListener('click', () => { probePrompt().catch((err) => setAiStatus('PROBE_FAIL :: ' + (err && err.message ? err.message : String(err)), 'err')); });
+      if (els.aiRefreshSceneBtn) {
+        els.aiRefreshSceneBtn.addEventListener('click', () => {
+          state.uiCache.sceneCodeSig = '';
+          renderSceneCodePreview(true);
+          setAiStatus('SCENE_CODE_CONTEXT_WINDOW :: refreshed', 'ok');
+        });
+      }
+      if (els.aiCopySceneBtn) {
+        els.aiCopySceneBtn.addEventListener('click', async () => {
+          try {
+            renderSceneCodePreview(true);
+            const text = els.aiSceneCode ? String(els.aiSceneCode.value || '') : '';
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(text);
+              setAiStatus('SCENE_CODE_CONTEXT_WINDOW :: copied to clipboard', 'ok');
+            } else {
+              throw new Error('Clipboard API unavailable');
+            }
+          } catch (err) {
+            setAiStatus('COPY_FAIL :: ' + (err && err.message ? err.message : String(err)), 'err');
+          }
+        });
+      }
+
+      els.vectorPalette.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-tool]'); if (!btn) return;
+        state.activeTool = btn.dataset.tool; queueRender();
+      });
+
+      els.assemblyList.addEventListener('click', (e) => {
+        const g = e.target.closest('[data-action="select-global"]');
+        if (g) { state.selectedAssemblyId = null; setStructStatus(state.structure.mergeArmedId ? 'merge armed // select target and press merge' : 'global field selected'); queueRender(); return; }
+        const card = e.target.closest('[data-action="select-assembly"]');
+        if (!card || !card.dataset.id) return;
+        state.selectedAssemblyId = card.dataset.id;
+        const a = selectedAssembly();
+        if (a) {
+          if (countAssignedForAssembly(a.id) === 0) additiveDistribute([a]);
+          setStructStatus('selected ' + a.name + ' // cascade, burn, duplicate, merge or delete');
+        }
+        queueRender();
+      });
+
+      els.structCascadeBtn.addEventListener('click', structCascadeSelected);
+      els.structDupBtn.addEventListener('click', structDuplicateSelected);
+      els.structMergeBtn.addEventListener('click', structMergeSelected);
+      els.structRerollBtn.addEventListener('click', structRerollSelected);
+      els.structRearrangeBtn.addEventListener('click', structRearrangeSelected);
+      els.structBurnBtn.addEventListener('click', structBurnSelected);
+      els.structDeleteBtn.addEventListener('click', structDeleteSelected);
+      els.structRebalanceBtn.addEventListener('click', structRebalance);
+      els.clearQueueBtn.addEventListener('click', clearRippleQueue);
+      els.clearRipplesBtn.addEventListener('click', clearRippleEvents);
+      els.clearEmergentBtn.addEventListener('click', clearEmergentAssemblies);
+      els.clearContextBtn.addEventListener('click', clearContextMemory);
+      els.cleanSlateBtn.addEventListener('click', cleanSlateScene);
+      els.contextDepthBtn.addEventListener('click', cycleContextDepth);
+
+      els.structOpsBar.addEventListener('mouseover', (e) => {
+        const btn = e.target.closest('[data-help]');
+        if (!btn) return;
+        els.structOpsStatus.textContent = btn.dataset.help;
+      });
+      els.structOpsBar.addEventListener('focusin', (e) => {
+        const btn = e.target.closest('[data-help]');
+        if (!btn) return;
+        els.structOpsStatus.textContent = btn.dataset.help;
+      });
+      els.structOpsBar.addEventListener('touchstart', (e) => {
+        const btn = e.target.closest('[data-help]');
+        if (!btn) return;
+        els.structOpsStatus.textContent = btn.dataset.help;
+      }, { passive: true });
+      els.structOpsBar.addEventListener('mouseout', (e) => {
+        const btn = e.target.closest('[data-help]');
+        if (!btn) return;
+        queueRender();
+      });
+
+      els.eventList.addEventListener('click', (e) => { handleRippleAction(e).catch((err) => console.warn('ripple action failed', err)); });
+      els.simCanvas.addEventListener('click', handleCanvasClick);
+      els.directiveForm.addEventListener('submit', handleDirectiveSubmit);
+      els.directiveInput.addEventListener('input', (e) => { state.directiveText = e.target.value; });
+      els.cohesionSlider.addEventListener('input', (e) => { state.settings.cohesion = Number(e.target.value); queueRender(); });
+      els.agentCountSlider.addEventListener('input', (e) => { state.settings.agentCount = Number(e.target.value); queueRender(); });
+      els.agentCountSlider.addEventListener('change', () => {
+        const prev = sim.agents.length;
+        if (state.settings.agentCount > prev) spawnAgents(state.settings.agentCount - prev);
+        else if (state.settings.agentCount < prev) sim.agents.splice(state.settings.agentCount);
+        if (state.assemblies.length) fullRedistribute(state.assemblies);
+        queueRender();
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (state.ai.panelOpen && e.key === 'Escape') { setAiPanelOpen(false); return; }
+        if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+        const k = e.key.toLowerCase();
+        if (k === 'g') state.activeTool = 'GOAL';
+        else if (k === 'o') state.activeTool = 'OBSTACLE';
+        else if (k === 's') state.activeTool = 'SHIFT';
+        else if (k === 'escape') state.activeTool = 'SELECT';
+        else if (k === ' ') { e.preventDefault(); structCascadeSelected(); }
+        else if (k === 'r') { structRerollSelected(); }
+        else if (k === 'x') { structRearrangeSelected(); }
+        else if (k === 'q') { clearRippleQueue(); }
+        else if (k === 'e') { clearEmergentAssemblies(); }
+        queueRender();
+      });
+    }
+
+    function seedDemo() {
+      const demo = mockWorlding('dog town', false);
+      const assemblies = demo.assemblies.map((a) => Object.assign({ emergent: false }, a));
+      normalizeAssemblies(assemblies, 'dog town');
+      state.assemblies = assemblies;
+      state.stats.scene = 'DOG TOWN';
+      state.selectedAssemblyId = assemblies[0] ? assemblies[0].id : null;
+      fullRedistribute(state.assemblies);
+      pushDirectiveEvent('dog town');
+      setStructStatus('demo seeded // generate or add to scene');
+      setAiRoute(window.RIPPLES_LLM ? 'AI_LINK' : 'MOCK_LINK');
+    }
+
+    async function init() {
+      ensureCanvasSize();
+      bindEvents();
+      initSim();
+      await loadAiConfig();
+      seedDemo();
+      renderUI();
+      requestAnimationFrame(loop);
+    }
+
+    init().catch((err) => {
+      console.error(err);
+      setAiStatus('INIT_FAIL :: ' + (err && err.message ? err.message : String(err)), 'err');
+    });
+  })();
+  </script>
+</body>
+</html>
